@@ -13,7 +13,7 @@
     "@icons-pack/react-simple-icons": "^13.13.0",
     "@tailwindcss/postcss": "^4.2.4",
     "axios": "^1.15.2",
-    "firebase": "^12.12.1",
+    "firebase": "^12.19.0",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.14.0",
     "react": "^19.2.5",
@@ -33,6 +33,6 @@
     "globals": "^17.5.0",
     "postcss": "^8.5.12",
     "tailwindcss": "^4.2.4",
-    "vite": "^8.0.10"
+    "vite": "^8.4.0"
   }
 }

@@ -6,12 +6,11 @@ import {
   Link as LinkIcon, X, CheckCircle2, IndianRupee 
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { auth } from '../../firebase';
 import Navbar from '../../components/Layout/Navbar';
 import logo from '../../assets/logo.png'; 
 
-// Firebase
-import { db, auth } from '../../firebase';
-import { collection, getDocs, query, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
+import { api } from '../../services/api';
 
 const JobListing = () => {
   const [jobs, setJobs] = useState([]);
@@ -27,18 +26,16 @@ const JobListing = () => {
 
   const fetchJobs = async () => {
     try {
-      const q = query(collection(db, "jobs"), orderBy("postedAt", "desc"));
-      const querySnapshot = await getDocs(q);
-      const jobsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const jobsData = await api('/jobs');
       setJobs(jobsData);
       setFilteredJobs(jobsData);
-    } catch (error) { console.error(error); } finally { setLoading(false); }
+    } catch (error) { console.error(error); alert(`Could not load opportunities: ${error.message}`); } finally { setLoading(false); }
   };
 
   useEffect(() => {
     const results = jobs.filter(job =>
       job.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      job.companyName?.toLowerCase().includes(searchTerm.toLowerCase())
+      job.company?.toLowerCase().includes(searchTerm.toLowerCase())
     );
     setFilteredJobs(results);
   }, [searchTerm, jobs]);
@@ -47,14 +44,7 @@ const JobListing = () => {
     if (!auth.currentUser) return alert("Please login to apply!");
     setApplying(true);
     try {
-      await addDoc(collection(db, "applications"), {
-        jobId: jobId,
-        studentId: auth.currentUser.uid,
-        studentName: auth.currentUser.displayName,
-        studentEmail: auth.currentUser.email,
-        status: "pending",
-        appliedAt: serverTimestamp()
-      });
+      await api(`/jobs/${jobId}/applications`, { method: 'POST', body: {} });
       alert("Application submitted successfully!");
       setSelectedJob(null);
     } catch (error) {
@@ -112,7 +102,7 @@ const JobListing = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filteredJobs.map((job, index) => (
-              <JobCard key={job.id} job={job} index={index} onView={() => setSelectedJob(job)} />
+              <JobCard key={job._id} job={{...job,id:job._id,companyName:job.company,package:job.salary}} index={index} onView={() => setSelectedJob(job)} />
             ))}
           </div>
         )}

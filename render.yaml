@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: placepro-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        value: placepro-ai-recruitx
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: NLP_SERVICE_URL
+        sync: false
+      - key: NLP_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+
+  - type: web
+    name: placepro-nlp
+    runtime: python
+    rootDir: nlp-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: APP_ENV
+        value: production
+      - key: NLP_API_KEY
+        sync: false

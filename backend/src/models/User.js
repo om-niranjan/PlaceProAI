@@ -1,0 +1,2 @@
+import mongoose from 'mongoose';
+export default mongoose.model('User',new mongoose.Schema({firebaseUid:{type:String,unique:true,index:true,required:true},email:{type:String,required:true},name:{type:String,required:true},role:{type:String,enum:['student','recruiter','placement_officer','admin'],default:'student'},active:{type:Boolean,default:true},profile:{type:mongoose.Schema.Types.Mixed,default:{}}},{timestamps:true}));

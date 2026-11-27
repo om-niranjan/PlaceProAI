@@ -1,30 +1,23 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import { useState } from 'react';
 import logo from "../../assets/logo.png";
 import { 
-  User, Mail, Lock, Building2, ShieldCheck, GraduationCap, Loader2 
+  Building2, GraduationCap, Loader2 
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 
 // Firebase Imports
-import { auth, db, googleProvider } from "../../firebase";
+import { auth, googleProvider } from "../../firebase";
 import { createUserWithEmailAndPassword, signInWithPopup, signInWithRedirect } from "firebase/auth";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { api } from '../../services/api';
 
 const Register = () => {
   const navigate = useNavigate();
   const [role, setRole] = useState('student');
   const [loading, setLoading] = useState(false);
 
-  // Helper to save user to Firestore (Common for both methods)
+  // Create the application profile through the authenticated backend.
   const saveUserToFirestore = async (user, name, selectedRole) => {
-    await setDoc(doc(db, "users", user.uid), {
-      uid: user.uid,
-      name: name || user.displayName || "New User",
-      email: user.email,
-      role: selectedRole,
-      createdAt: new Date()
-    }, { merge: true });
+    await api('/users/sync', { method: 'POST', body: { name: name || user.displayName || 'New User', role: selectedRole } });
   };
 
   // --- REGISTRATION LOGIC ---
@@ -60,7 +53,7 @@ const Register = () => {
       // If Popup gets stuck, Firebase automatically handles the transition to Redirect if coded
       const result = await signInWithPopup(auth, googleProvider);
       await saveUserToFirestore(result.user, null, role);
-      navigate('/login');
+      navigate(`/dashboard/${role}`);
     } catch (error) {
       console.error("Signup Error:", error);
       // Fallback for COOP/Popup blocked errors
@@ -113,7 +106,6 @@ const Register = () => {
             {[
               { id: 'student', icon: GraduationCap, label: 'Student' },
               { id: 'recruiter', icon: Building2, label: 'Recruiter' },
-              { id: 'admin', icon: ShieldCheck, label: 'Admin' }
             ].map((item) => (
               <button
                 key={item.id}
@@ -144,7 +136,7 @@ const Register = () => {
 
             <div>
               <label className="text-[10px] font-black uppercase tracking-widest text-[#004643]/40 block mb-3">Create Password</label>
-              <input name="password" type="password" required placeholder="Min 8 characters" className="w-full bg-[#F0EDE5] border border-[#004643]/10 rounded-2xl px-6 py-4 font-bold outline-none focus:border-[#C87740]" />
+              <input name="password" type="password" required minLength={8} placeholder="At least 8 characters" className="w-full bg-[#F0EDE5] border border-[#004643]/10 rounded-2xl px-6 py-4 font-bold outline-none focus:border-[#C87740]" />
             </div>
 
             <div className="md:col-span-2 pt-6 flex items-center justify-between gap-6 border-t border-[#004643]/5">

@@ -1,63 +1,61 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { 
-  Upload, FileText, Cpu, CheckCircle, AlertCircle, 
-  Loader2, X, Sparkles, User, Globe, Mail, 
-  Link as LinkIcon, GraduationCap, Star, BrainCircuit, RotateCcw
+  Upload, FileText, Globe, Mail,
+  Link as LinkIcon, BrainCircuit, RotateCcw
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import logo from '../../assets/logo.png';
 import Navbar from '../../components/Layout/Navbar';
 
 // Firebase
-import { auth, db } from '../../firebase';
+import { auth } from '../../firebase';
 import { onAuthStateChanged } from "firebase/auth";
+import { api } from '../../services/api';
 
 const StudentResumeUpload = () => {
   const navigate = useNavigate();
   const [file, setFile] = useState(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanResult, setScanResult] = useState(null);
-  const [userProfile, setUserProfile] = useState({ name: "Student", photo: null });
+  const [processingError, setProcessingError] = useState('');
+  const [parsed, setParsed] = useState(null);
+  const [processing, setProcessing] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      if (currentUser) {
-        setUserProfile({
-          name: currentUser.displayName || "Candidate",
-          photo: currentUser.photoURL
-        });
-      } else {
-        navigate('/login');
-      }
+      if (!currentUser) navigate('/login');
     });
     return () => unsubscribe();
   }, [navigate]);
 
   const handleFileChange = (e) => {
-    if (e.target.files[0]) {
-      setFile(e.target.files[0]);
-      setScanResult(null);
+    const selectedFile = e.target.files?.[0];
+    if (!selectedFile) return;
+    const supportedType = /\.(pdf|docx)$/i.test(selectedFile.name);
+    if (!supportedType) {
+      setProcessingError('Choose a PDF or DOCX file.');
+      e.target.value = '';
+      return;
     }
+    if (selectedFile.size > 5 * 1024 * 1024) {
+      setProcessingError('The file must be smaller than 5 MB.');
+      e.target.value = '';
+      return;
+    }
+    setProcessingError('');
+    setFile(selectedFile);
   };
 
   const clearFile = () => {
     setFile(null);
-    setScanResult(null);
+    setProcessingError('');
+    setParsed(null);
   };
 
-  const simulateNLPScan = () => {
+  const processResume = async () => {
     if (!file) return;
-    setIsScanning(true);
-    setTimeout(() => {
-      setIsScanning(false);
-      setScanResult({
-        name: userProfile.name,
-        extractedSkills: ["React.js", "Tailwind CSS", "Node.js", "Python", "Firebase"],
-        education: "B.Tech Computer Science",
-        matchScore: "94%"
-      });
-    }, 3000);
+    setProcessing(true);setProcessingError('');
+    try { const form=new FormData();form.append('resume',file);const result=await api('/resumes/parse',{method:'POST',body:form,formData:true});setParsed(result.profile); }
+    catch(error){setProcessingError(error.message)}finally{setProcessing(false)}
   };
 
   return (
@@ -73,7 +71,7 @@ const StudentResumeUpload = () => {
               Resume <span className="text-[#C87740]">Intelligence</span>
             </h1>
             <p className="text-[#F0EDE5]/60 max-w-2xl mx-auto font-medium text-lg leading-relaxed">
-              Upload your resume to activate our AI Skill Extraction engine. 
+              Upload a PDF or DOCX resume to extract and review your profile details.
             </p>
           </motion.div>
         </div>
@@ -119,61 +117,20 @@ const StudentResumeUpload = () => {
                 </button>
               </div>
 
-              <AnimatePresence>
-                {!scanResult && (
-                  <motion.button
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    onClick={simulateNLPScan}
-                    disabled={isScanning}
-                    className="mt-8 bg-[#004643] text-white px-12 py-5 rounded-[1.5rem] font-bold flex items-center justify-center gap-3 hover:bg-[#003330] transition-all shadow-xl shadow-[#004643]/20 uppercase tracking-widest text-xs mx-auto"
-                  >
-                    {isScanning ? <Loader2 className="animate-spin" size={20} /> : <BrainCircuit size={20} />}
-                    {isScanning ? "Analyzing..." : "Start AI Extraction"}
-                  </motion.button>
-                )}
-              </AnimatePresence>
+              <motion.button
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                onClick={processResume}
+                disabled={processing}
+                className="mt-8 bg-[#004643] text-white px-12 py-5 rounded-[1.5rem] font-bold flex items-center justify-center gap-3 hover:bg-[#003330] transition-all shadow-xl shadow-[#004643]/20 uppercase tracking-widest text-xs mx-auto"
+              >
+                <BrainCircuit size={20} /> {processing?'Extracting resume…':'Extract resume details'}
+              </motion.button>
+              {processingError && <p role="status" className="mt-6 mx-auto max-w-xl rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-left text-sm leading-relaxed text-amber-900">{processingError}</p>}
+              {parsed&&<section className="mt-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-left"><h3 className="font-bold text-[#004643]">Extracted details · please review</h3><p className="mt-3 text-sm">Name: {parsed.name||'Unknown'} · Email: {parsed.email||'Unknown'} · CGPA: {parsed.cgpa??'Unknown'} · Branch: {parsed.branch||'Unknown'} · Graduation: {parsed.graduationYear||'Unknown'}</p><p className="mt-2 text-sm">Skills: {parsed.skills?.length?parsed.skills.join(', '):'None identified'}</p><p className="mt-2 text-xs text-gray-600">Education, project and certification evidence: {[...(parsed.education||[]),...(parsed.projects||[]),...(parsed.certifications||[])].join(' · ')||'Not identified'}</p></section>}
             </div>
           )}
         </div>
-      </div>
-
-      {/* --- RESULTS SECTION --- */}
-      <div className="max-w-6xl mx-auto px-6 py-24">
-        <AnimatePresence mode="wait">
-          {scanResult && (
-            <motion.div 
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="grid grid-cols-1 md:grid-cols-3 gap-8"
-            >
-              <div className="bg-[#004643] p-10 rounded-[3rem] text-white shadow-xl relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-[#C87740] rounded-full blur-[60px] opacity-20 -mr-16 -mt-16"></div>
-                <Star className="text-[#C87740] mb-6" size={32} />
-                <p className="text-[10px] font-black uppercase tracking-[0.3em] opacity-40 mb-2">AI Match Score</p>
-                <h4 className="text-5xl font-black text-[#C87740]">{scanResult.matchScore}</h4>
-              </div>
-
-              <div className="md:col-span-2 bg-white p-10 rounded-[3rem] border border-gray-100 shadow-sm">
-                <div className="flex items-center gap-3 mb-8">
-                  <Sparkles className="text-[#C87740]" size={24} />
-                  <h3 className="text-xl font-black text-[#004643] uppercase tracking-tighter">Identified Skillset</h3>
-                </div>
-                <div className="flex flex-wrap gap-3 mb-10">
-                  {scanResult.extractedSkills.map((skill, i) => (
-                    <span key={i} className="bg-gray-50 border border-gray-100 text-[#004643] px-5 py-2.5 rounded-2xl text-xs font-bold">
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-                <div className="pt-8 border-t border-gray-50">
-                     <p className="text-[10px] font-black text-gray-300 uppercase tracking-widest">Extracted Education</p>
-                     <p className="font-bold text-[#004643]">{scanResult.education}</p>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
 
       {/* --- PREMIUM FOOTER --- */}

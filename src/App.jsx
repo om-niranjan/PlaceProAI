@@ -61,20 +61,6 @@ const ProtectedRoute = ({ children, allowedRole }) => {
 };
 
 function App() {
-  const [isInitializing, setIsInitializing] = useState(true);
-
-  // Initial app splash screen timer
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsInitializing(false);
-    }, 2500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (isInitializing) {
-    return <SplashScreen />;
-  }
-
   return (
     <Router>
       <Routes>

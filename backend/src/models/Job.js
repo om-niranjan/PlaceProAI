@@ -1,0 +1,2 @@
+import mongoose from 'mongoose';
+export default mongoose.model('Job',new mongoose.Schema({owner:{type:mongoose.Schema.Types.ObjectId,ref:'User',required:true,index:true},title:{type:String,required:true},company:{type:String,required:true},description:{type:String,required:true},location:String,requiredSkills:[String],preferredSkills:[String],minCgpa:Number,branches:[String],graduationYears:[Number],maxBacklogs:Number,minExperience:Number,certifications:[String],status:{type:String,enum:['open','closed'],default:'open'}},{timestamps:true}));
