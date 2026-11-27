@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, EyeOff, Loader2 } from 'lucide-react';
@@ -14,36 +14,22 @@ import {
   getRedirectResult 
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
+import { api } from '../../services/api';
 
 const Login = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [authError, setAuthError] = useState('');
 
-  // --- NEW: CHECK REDIRECT RESULT ON MOUNT ---
-  useEffect(() => {
-    const checkRedirect = async () => {
-      try {
-        const result = await getRedirectResult(auth);
-        if (result) {
-          setLoading(true);
-          await handleRoleRouting(result.user);
-        }
-      } catch (error) {
-        console.error("Redirect Error:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    checkRedirect();
-  }, []);
-
-  const handleRoleRouting = async (user) => {
-    const userDoc = await getDoc(doc(db, "users", user.uid));
+  const handleRoleRouting = useCallback(async (user) => {
+    let userDoc;
+    try { userDoc = await getDoc(doc(db, "users", user.uid)); }
+    catch { const profile=await api('/me');const role=profile.role?.replace('-', '_');navigate(`/dashboard/${role}`);return; }
     
     if (userDoc.exists()) {
       const role = userDoc.data().role;
-      navigate(`/dashboard/${role}`);
+      navigate(`/dashboard/${role?.replace('-', '_')}`);
     } else {
       await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
@@ -54,7 +40,15 @@ const Login = () => {
       });
       navigate('/dashboard/student');
     }
-  };
+  }, [navigate]);
+
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth).then(async result => {
+      if (result) { setLoading(true); await handleRoleRouting(result.user); }
+    }).catch(error => setAuthError(error.message)).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [handleRoleRouting]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -66,7 +60,7 @@ const Login = () => {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       await handleRoleRouting(userCredential.user);
     } catch (error) {
-      alert(`Login Failed: ${error.message}`);
+      setAuthError(error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' ? 'Email or password is incorrect.' : error.code === 'auth/user-not-found' ? 'No account exists for this email.' : error.code === 'auth/too-many-requests' ? 'Too many attempts. Wait a little and try again.' : error.message);
     } finally {
       setLoading(false);
     }
@@ -84,7 +78,7 @@ const Login = () => {
         await signInWithRedirect(auth, provider);
       } else {
         console.error(`${type} Sign-In Error:`, error);
-        alert(error.message);
+        setAuthError(error.message);
       }
     } finally {
       setLoading(false);
@@ -125,6 +119,7 @@ const Login = () => {
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">
+            {authError && <p role="alert" className="rounded-xl border border-red-300/30 bg-red-950/30 px-4 py-3 text-left text-sm text-red-100">{authError}</p>}
             <div className="relative group">
               <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" size={18} />
               <input name="email" type="email" required placeholder="Email Address" className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white text-sm outline-none" />

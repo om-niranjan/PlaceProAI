@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
+import { api } from './services/api';
 
 // Auth & Public Pages
 import LandingPage from './pages/LandingPage';
@@ -17,6 +18,7 @@ import StudentResumeUpload from './pages/Dashboards/StudentResumeUpload';
 import RecruiterDashboard from './pages/Dashboards/RecruiterDashboard';
 import EligibilityChecker from './pages/Dashboards/EligibilityChecker';
 import AdminDashboard from './pages/Dashboards/AdminDashboard';
+import PlacementOfficerDashboard from './pages/Dashboards/PlacementOfficerDashboard';
 
 // --- PROTECTED ROUTE COMPONENT ---
 // This ensures only the right people can see the right pages
@@ -24,18 +26,19 @@ const ProtectedRoute = ({ children, allowedRole }) => {
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [accessError, setAccessError] = useState('');
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
         try {
           const docSnap = await getDoc(doc(db, "users", currentUser.uid));
-          if (docSnap.exists()) {
-            setRole(docSnap.data().role);
-          }
+          const profile = docSnap.exists() ? docSnap.data() : await api('/me');
+          setRole(profile.role?.replace('-', '_') || null);
           setUser(currentUser);
         } catch (error) {
           console.error("Error fetching user role:", error);
+          setAccessError('We could not load your account role. Check your Firebase profile permissions or backend connection, then sign in again.');
         }
       } else {
         setUser(null);
@@ -47,6 +50,7 @@ const ProtectedRoute = ({ children, allowedRole }) => {
   }, []);
 
   if (loading) return <SplashScreen />;
+  if (accessError) return <main role="alert" className="min-h-screen bg-[#F0EDE5] p-10 text-center text-[#004643]"><h1 className="text-2xl font-bold">Account access could not be verified</h1><p className="mx-auto mt-3 max-w-xl">{accessError}</p><a className="mt-6 inline-block underline" href="/login">Return to sign in</a></main>;
   
   // If not logged in, send to login
   if (!user) return <Navigate to="/login" />;
@@ -98,6 +102,11 @@ function App() {
         <Route path="/dashboard/admin" element={
           <ProtectedRoute allowedRole="admin">
             <AdminDashboard />
+          </ProtectedRoute>
+        } />
+        <Route path="/dashboard/placement_officer" element={
+          <ProtectedRoute allowedRole="placement_officer">
+            <PlacementOfficerDashboard />
           </ProtectedRoute>
         } />
 

@@ -6,8 +6,9 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 
 // Firebase Imports
-import { auth, googleProvider } from "../../firebase";
+import { auth, db, googleProvider } from "../../firebase";
 import { createUserWithEmailAndPassword, signInWithPopup, signInWithRedirect } from "firebase/auth";
+import { doc, setDoc } from 'firebase/firestore';
 import { api } from '../../services/api';
 
 const Register = () => {
@@ -15,9 +16,12 @@ const Register = () => {
   const [role, setRole] = useState('student');
   const [loading, setLoading] = useState(false);
 
-  // Create the application profile through the authenticated backend.
+  // Keep the profile used by the existing protected routes, then sync to the API.
   const saveUserToFirestore = async (user, name, selectedRole) => {
-    await api('/users/sync', { method: 'POST', body: { name: name || user.displayName || 'New User', role: selectedRole } });
+    const profile={uid:user.uid,name:name||user.displayName||'New User',email:user.email,role:selectedRole,createdAt:new Date()};
+    await setDoc(doc(db,'users',user.uid),profile,{merge:true});
+    try { await api('/users/sync',{method:'POST',body:{name:profile.name,role:selectedRole}}); }
+    catch(error) { console.warn('API profile sync is pending; Firebase profile was saved.',error.message); }
   };
 
   // --- REGISTRATION LOGIC ---
