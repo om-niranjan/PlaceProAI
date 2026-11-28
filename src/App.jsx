@@ -41,7 +41,7 @@ const ProtectedRoute = ({ children, allowedRole }) => {
           setUser(currentUser);
         } catch (error) {
           console.error("Error fetching user role:", error);
-          setAccessError('We could not load your account role. Check your backend connection, then sign in again.');
+          setAccessError(error?.message || 'We could not load your account role. Check your backend connection, then sign in again.');
         }
       } else {
         setUser(null);
