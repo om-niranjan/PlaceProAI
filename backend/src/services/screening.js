@@ -2,6 +2,7 @@ import Application from '../models/Application.js';
 import CandidateScore from '../models/CandidateScore.js';
 import { evaluateEligibility } from './eligibility.js';
 import { scoreCandidate, validateRankingWeights } from './ranking.js';
+import { callNlp } from './nlpClient.js';
 
 export async function screenJobCandidates(job) {
   const applications = await Application.find({ job: job._id }).populate('student', 'name email profile').sort({ createdAt: -1 });
@@ -12,14 +13,11 @@ export async function screenJobCandidates(job) {
     let match = null;
     let ranking = null;
     if (eligibility.status === 'eligible' && profile.resumeText && profile.resumeParsed) {
-      const response = await fetch(`${process.env.NLP_SERVICE_URL}/match`, {
+      const result = await callNlp('/match', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(process.env.NLP_API_KEY ? { 'x-api-key': process.env.NLP_API_KEY } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: profile.resumeText, profile: profile.resumeParsed, job }),
-        signal: AbortSignal.timeout(10000),
       });
-      if (!response.ok) throw Object.assign(new Error('NLP screening service failed.'), { status: 502 });
-      const result = await response.json();
       match = result.match;
       ranking = scoreCandidate({ profile, match, job }, validateRankingWeights(job.rankingWeights));
     }
