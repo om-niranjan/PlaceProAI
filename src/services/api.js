@@ -1,18 +1,45 @@
 import { auth } from '../firebase';
 const configuredBase = import.meta.env.VITE_API_URL;
 const base = (configuredBase || (import.meta.env.DEV ? 'http://localhost:4000/api' : '')).replace(/\/$/, '');
+const pendingRequests = new Map();
 
-export async function api(path, { method = 'GET', body, formData = false } = {}) {
+export function api(path, options = {}) {
+  const method = options.method || 'GET';
+  const dedupeSafe = method === 'GET' || (method === 'POST' && path === '/users/sync');
+  const requestKey = dedupeSafe ? `${method}:${path}:${JSON.stringify(options.body ?? null)}` : null;
+  if (requestKey && pendingRequests.has(requestKey)) return pendingRequests.get(requestKey);
+
+  const request = performApiRequest(path, options);
+  if (requestKey) {
+    pendingRequests.set(requestKey, request);
+    request.then(
+      () => pendingRequests.delete(requestKey),
+      () => pendingRequests.delete(requestKey),
+    );
+  }
+  return request;
+}
+
+async function performApiRequest(path, { method = 'GET', body, formData = false } = {}) {
   if (!base) throw new Error('The production API URL is not configured. Set VITE_API_URL to the deployed Node API ending in /api.');
   const token = await auth.currentUser?.getIdToken();
-  const response = await fetch(`${base}${path}`, {
-    method,
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(body && !formData ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? (formData ? body : JSON.stringify(body)) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body && !formData ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? (formData ? body : JSON.stringify(body)) : undefined,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+      throw new Error('The platform API did not respond within 15 seconds. Check that the Node API is running and VITE_API_URL points to its /api endpoint.');
+    }
+    throw new Error('Could not reach the platform API. Check the API deployment and VITE_API_URL, then try again.');
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(data.error || `Request failed (${response.status})`);
