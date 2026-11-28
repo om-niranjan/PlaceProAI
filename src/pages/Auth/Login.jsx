@@ -6,47 +6,42 @@ import logo from "../../assets/logo.png";
 import Navbar from "../../components/Layout/Navbar"; // 1. Import your Navbar component
 
 // Firebase Imports
-import { auth, db, googleProvider, facebookProvider } from "../../firebase";
+import { auth, googleProvider, facebookProvider } from "../../firebase";
 import { 
   signInWithEmailAndPassword, 
   signInWithPopup, 
   signInWithRedirect, 
-  getRedirectResult 
+  getRedirectResult,
+  sendPasswordResetEmail
 } from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
 import { api } from '../../services/api';
+import { firebaseErrorMessage } from '../../services/firebaseErrors';
 
 const Login = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authMessage, setAuthMessage] = useState('');
+  const [email, setEmail] = useState('');
 
   const handleRoleRouting = useCallback(async (user) => {
-    let userDoc;
-    try { userDoc = await getDoc(doc(db, "users", user.uid)); }
-    catch { const profile=await api('/me');const role=profile.role?.replace('-', '_');navigate(`/dashboard/${role}`);return; }
-    
-    if (userDoc.exists()) {
-      const role = userDoc.data().role;
-      navigate(`/dashboard/${role?.replace('-', '_')}`);
-    } else {
-      await setDoc(doc(db, "users", user.uid), {
-        uid: user.uid,
-        name: user.displayName || "New User",
-        email: user.email,
-        role: 'student',
-        createdAt: new Date()
-      });
-      navigate('/dashboard/student');
+    let profile;
+    try { profile = await api('/me'); }
+    catch (error) {
+      if (error.status !== 403 || error.message !== 'Account unavailable') throw error;
+      profile = await api('/users/sync', { method: 'POST', body: { name: user.displayName || user.email || 'User', role: 'student' } });
     }
+    const role = profile.role?.replace('-', '_');
+    if (!['student', 'recruiter', 'placement_officer', 'admin'].includes(role)) throw new Error('Your account has no valid platform role. Contact the placement administrator.');
+    navigate(`/dashboard/${role}`);
   }, [navigate]);
 
   useEffect(() => {
     let active = true;
     getRedirectResult(auth).then(async result => {
       if (result) { setLoading(true); await handleRoleRouting(result.user); }
-    }).catch(error => setAuthError(error.message)).finally(() => { if (active) setLoading(false); });
+    }).catch(error => setAuthError(firebaseErrorMessage(error))).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [handleRoleRouting]);
 
@@ -60,10 +55,18 @@ const Login = () => {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       await handleRoleRouting(userCredential.user);
     } catch (error) {
-      setAuthError(error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' ? 'Email or password is incorrect.' : error.code === 'auth/user-not-found' ? 'No account exists for this email.' : error.code === 'auth/too-many-requests' ? 'Too many attempts. Wait a little and try again.' : error.message);
+      setAuthError(firebaseErrorMessage(error, 'Sign in could not be completed. Please try again.'));
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) { setAuthError('Enter your account email first.'); return; }
+    setLoading(true);setAuthError('');setAuthMessage('');
+    try { await sendPasswordResetEmail(auth, email.trim());setAuthMessage('If an account exists for this address, Firebase has sent a password reset link.'); }
+    catch (error) { setAuthError(firebaseErrorMessage(error, 'Password reset could not be requested. Please try again.')); }
+    finally { setLoading(false); }
   };
 
   // --- NEW: UNIVERSAL SOCIAL SIGN IN ---
@@ -78,7 +81,7 @@ const Login = () => {
         await signInWithRedirect(auth, provider);
       } else {
         console.error(`${type} Sign-In Error:`, error);
-        setAuthError(error.message);
+        setAuthError(firebaseErrorMessage(error, `${type} sign-in failed. Please try again.`));
       }
     } finally {
       setLoading(false);
@@ -120,16 +123,19 @@ const Login = () => {
 
           <form onSubmit={handleLogin} className="space-y-5">
             {authError && <p role="alert" className="rounded-xl border border-red-300/30 bg-red-950/30 px-4 py-3 text-left text-sm text-red-100">{authError}</p>}
+            {authMessage && <p role="status" className="rounded-xl border border-emerald-200/30 bg-emerald-950/30 px-4 py-3 text-left text-sm text-emerald-100">{authMessage}</p>}
             <div className="relative group">
               <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" size={18} />
-              <input name="email" type="email" required placeholder="Email Address" className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white text-sm outline-none" />
+              <input name="email" value={email} onChange={event=>setEmail(event.target.value)} type="email" required placeholder="Email Address" className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white text-sm outline-none" />
             </div>
 
             <div className="relative group">
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" size={18} />
               <input name="password" type={showPassword ? "text" : "password"} required placeholder="Password" className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white text-sm outline-none" />
-              <div onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/30 cursor-pointer"><EyeOff size={18} /></div>
+              <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/50"><EyeOff size={18} /></button>
             </div>
+
+            <button type="button" onClick={handleForgotPassword} disabled={loading} className="block text-left text-xs font-bold text-white/70 underline underline-offset-4 hover:text-white disabled:opacity-50">Forgot password?</button>
 
             <button disabled={loading} type="submit" className="w-full bg-[#C87740] text-white py-4 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl flex justify-center items-center gap-2">
               {loading ? <Loader2 className="animate-spin" size={18} /> : "Sign In"}

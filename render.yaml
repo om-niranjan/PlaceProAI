@@ -12,7 +12,7 @@ services:
       - key: MONGODB_URI
         sync: false
       - key: FIREBASE_PROJECT_ID
-        value: placepro-ai-recruitx
+        value: placeproai-9fb24
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
         sync: false
       - key: NLP_SERVICE_URL
@@ -20,6 +20,10 @@ services:
       - key: NLP_API_KEY
         sync: false
       - key: CORS_ORIGINS
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: NOTIFICATION_EMAIL_FROM
         sync: false
 
   - type: web

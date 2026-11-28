@@ -1,0 +1,35 @@
+@base = http://localhost:4000/api
+@token = replace-with-firebase-id-token
+
+### Public database health
+GET {{base}}/health
+
+### Jobs
+GET {{base}}/jobs
+
+### Protected role check (should return 401 without token)
+GET {{base}}/me
+
+### Sync current authenticated Firebase user; role can only be student or recruiter
+POST {{base}}/users/sync
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"Test Student","role":"student"}
+
+### Student eligibility check (replace id with a real job id)
+GET {{base}}/jobs/000000000000000000000000/eligibility
+Authorization: Bearer {{token}}
+
+### Resume upload
+POST {{base}}/resumes/parse
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data
+
+### Current user's applications
+GET {{base}}/applications
+Authorization: Bearer {{token}}
+
+### Current user's notifications
+GET {{base}}/notifications
+Authorization: Bearer {{token}}

@@ -1,32 +1,37 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  User, LogOut, Layout, FileText, 
-  Briefcase, Bell, Menu, X, ChevronDown 
+  LogOut, Layout, FileText,
+  Briefcase, ChevronDown
 } from 'lucide-react';
 import logo from '../../assets/logo.png';
 
 // Firebase
-import { auth, db } from '../../firebase';
+import { auth } from '../../firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { api } from '../../services/api';
 
 const Navbar = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [userRole, setUserRole] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
-        const docSnap = await getDoc(doc(db, "users", currentUser.uid));
-        if (docSnap.exists()) {
-          setUserRole(docSnap.data().role);
-        }
-        setUser(currentUser);
+        try {
+          let profile;
+          try { profile = await api('/me'); }
+          catch (error) {
+            if (error.status !== 403 || error.message !== 'Account unavailable') throw error;
+            profile = await api('/users/sync', { method: 'POST', body: { name: currentUser.displayName || currentUser.email || 'User', role: 'student' } });
+          }
+          setUserRole(profile.role);
+          setUser(currentUser);
+        } catch { setUser(currentUser); setUserRole(null); }
       } else {
         setUser(null);
         setUserRole(null);

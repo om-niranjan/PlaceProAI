@@ -2,16 +2,15 @@
 import { initializeApp } from "firebase/app";
 import { getAnalytics, isSupported } from "firebase/analytics";
 import { getAuth, GoogleAuthProvider, FacebookAuthProvider } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyAbipnXTWv-VSH2pTkIdNSdPFmvzCx_VNY",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "placepro-ai-recruitx.firebaseapp.com",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "placepro-ai-recruitx",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "placepro-ai-recruitx.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "516211123494",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:516211123494:web:2803f4384dee1cc3348de7",
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-9ZTH7L272B"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyDMAFRCpJhMNO8cAF6N37FkLYkd3ano8HQ",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "placeproai-9fb24.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "placeproai-9fb24",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "placeproai-9fb24.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "553303351529",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:553303351529:web:1f1cc20f977d22dffbd078",
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-KVNE0LPDBX"
 };
 
 // Initialize Firebase
@@ -24,7 +23,6 @@ if (typeof window !== 'undefined') {
 
 // Initialize and Export Services
 export const auth = getAuth(app);
-export const db = getFirestore(app);
 
 // Social Auth Providers
 export const googleProvider = new GoogleAuthProvider();

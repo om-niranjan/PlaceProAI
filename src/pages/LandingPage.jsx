@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'; // Added hooks
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/Layout/Navbar';
 import logo from '../assets/logo.png';
@@ -9,10 +9,10 @@ import { auth } from '../firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 
 import {
-  Cpu, Zap, ShieldCheck, GraduationCap, ChevronRight,
-  Search, BarChart3, Rocket, User, Building, ArrowRight, ArrowUpRight,
-  Layout, Workflow, Sparkles, FileUp, Globe, Mail, Link as LinkIcon,
-  Briefcase, PieChart, Award, Database
+  Cpu, Zap, ShieldCheck, GraduationCap,
+  User, Building, ArrowRight, ArrowUpRight,
+  Layout, Workflow, Sparkles, FileUp,
+  PieChart, Award, Database
 } from 'lucide-react';
 
 const LandingPage = () => {
@@ -248,7 +248,7 @@ const LandingPage = () => {
     <RoleCard
       icon={<GraduationCap size={40} />}
       role="Student"
-      desc="Access placement drives & mock tests."
+      desc="Explore openings, check eligibility and track applications."
     />
   </Link>
 
@@ -260,11 +260,11 @@ const LandingPage = () => {
     />
   </Link>
 
-  <Link to="/register" className="group">
+  <Link to="/login" className="group">
     <RoleCard
       icon={<User size={40} />}
-      role="TPO Admin"
-      desc="University-wide analytics & data sync."
+      role="Placement Officer"
+      desc="Monitor placement drives, applications & reports."
     />
   </Link>
 </div>
@@ -347,41 +347,23 @@ const LandingPage = () => {
       <div className="flex flex-col gap-6 items-center md:items-start">
         <span className="font-black uppercase tracking-[0.3em] text-[10px] text-white/30">Sitemap</span>
         <div className="grid grid-cols-2 gap-x-12 gap-y-4">
-          {['Job Board', 'Hackathons', 'Help Desk', 'Upload Resume'].map((item) => (
-            <motion.div key={item} whileHover={{ x: 5 }} className="cursor-pointer">
-              <Link
-                to={`/${item.toLowerCase().replace(' ', '')}`}
-                className="text-sm font-black text-[#F0EDE5] hover:text-[#C87740] transition-colors"
-              >
-                {item}
-              </Link>
+          {[
+            { label: 'Job Board', to: '/jobs' },
+            { label: 'Create Account', to: '/register' },
+            { label: 'Sign In', to: '/login' },
+            { label: 'Upload Resume', to: '/dashboard/student/upload' },
+          ].map(({ label, to }) => (
+            <motion.div key={label} whileHover={{ x: 5 }}>
+              <Link to={to} className="text-sm font-black text-[#F0EDE5] hover:text-[#C87740] transition-colors">{label}</Link>
             </motion.div>
           ))}
         </div>
       </div>
 
-      {/* Connect Section */}
-      <div className="flex flex-col gap-8 items-center md:items-end">
-        <span className="font-black uppercase tracking-[0.3em] text-[10px] text-white/30">Coming Soon</span>
-        <div className="flex gap-4">
-          {[
-            { icon: <Globe size={20} />, label: 'Web' },
-            { icon: <Mail size={20} />, label: 'Mail' },
-            { icon: <LinkIcon size={20} />, label: 'Profile' }
-          ].map((social, i) => (
-            <motion.div
-              key={i}
-              whileHover={{
-                y: -8,
-                backgroundColor: '#C87740',
-                boxShadow: "0px 15px 30px rgba(200, 119, 64, 0.4)"
-              }}
-              className="p-4 bg-white/10 text-[#F0EDE5] rounded-2xl cursor-pointer border border-white/10 backdrop-blur-sm transition-all duration-300"
-            >
-              {social.icon}
-            </motion.div>
-          ))}
-        </div>
+      <div className="flex flex-col gap-6 items-center md:items-end">
+        <span className="font-black uppercase tracking-[0.3em] text-[10px] text-white/30">Get started</span>
+        <Link to="/jobs" className="text-sm font-black text-[#F0EDE5] hover:text-[#C87740] transition-colors">Browse open roles</Link>
+        <Link to="/register" className="text-sm font-black text-[#F0EDE5] hover:text-[#C87740] transition-colors">Join PlacePro</Link>
       </div>
     </div>
 
@@ -389,10 +371,6 @@ const LandingPage = () => {
     <div className="mt-20 pt-10 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-6">
       <div className="text-[10px] font-black uppercase tracking-[0.4em] text-white/30">
         © 2026 PlacePro AI
-      </div>
-      <div className="flex gap-8">
-        <span className="text-[9px] font-black uppercase tracking-widest text-white/20 cursor-pointer hover:text-[#C87740] transition-colors">Privacy Policy</span>
-        <span className="text-[9px] font-black uppercase tracking-widest text-white/20 cursor-pointer hover:text-[#C87740] transition-colors">Terms of Service</span>
       </div>
     </div>
   </div>

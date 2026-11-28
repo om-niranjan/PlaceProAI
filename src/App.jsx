@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { auth, db } from "./firebase";
+import { auth } from "./firebase";
 import { api } from './services/api';
 
 // Auth & Public Pages
@@ -32,17 +31,22 @@ const ProtectedRoute = ({ children, allowedRole }) => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
         try {
-          const docSnap = await getDoc(doc(db, "users", currentUser.uid));
-          const profile = docSnap.exists() ? docSnap.data() : await api('/me');
+          let profile;
+          try { profile = await api('/me'); }
+          catch (error) {
+            if (error.status !== 403 || error.message !== 'Account unavailable') throw error;
+            profile = await api('/users/sync', { method: 'POST', body: { name: currentUser.displayName || currentUser.email || 'User', role: 'student' } });
+          }
           setRole(profile.role?.replace('-', '_') || null);
           setUser(currentUser);
         } catch (error) {
           console.error("Error fetching user role:", error);
-          setAccessError('We could not load your account role. Check your Firebase profile permissions or backend connection, then sign in again.');
+          setAccessError('We could not load your account role. Check your backend connection, then sign in again.');
         }
       } else {
         setUser(null);
         setRole(null);
+        setAccessError('');
       }
       setLoading(false);
     });

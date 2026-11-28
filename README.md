@@ -32,6 +32,8 @@ npm run dev
 
 Health checks: frontend `http://localhost:5173`, API `http://localhost:4000/api/health`, NLP `http://localhost:8000/health`.
 
+The API can load a local ignored Firebase Admin key file with `FIREBASE_SERVICE_ACCOUNT_FILE=../<service-account-file>.json`; production should use the Render secret `FIREBASE_SERVICE_ACCOUNT_JSON`.
+
 ## Environment variables
 
 ### Frontend (`.env`)
@@ -58,6 +60,8 @@ Health checks: frontend `http://localhost:5173`, API `http://localhost:4000/api/
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Private service-account JSON; secret. |
 | `NLP_SERVICE_URL` | Base URL of the private/public FastAPI service. |
 | `NLP_API_KEY` | Shared secret for API-to-NLP requests. |
+| `RESEND_API_KEY` | Optional Resend API key for outbound notification email. Omit it for in-app-only notifications. |
+| `NOTIFICATION_EMAIL_FROM` | Sender identity verified in Resend. |
 
 ### NLP service (`nlp-service/.env` or Render environment)
 
@@ -74,13 +78,13 @@ Use the existing Atlas cluster or create a dedicated production database and dat
 
 ### 2. Firebase
 
-Use the Firebase project configured in `src/firebase.js`. Enable the authentication providers the app uses, register the Vercel production domain in Firebase Auth authorized domains, and review Firestore/Storage rules. In Firebase Project Settings → Service accounts, generate a server credential and store it only as `FIREBASE_SERVICE_ACCOUNT_JSON` in Render. The frontend web config is public configuration; the service account is a private secret.
+Use Firebase project `placeproai-9fb24` configured in `src/firebase.js` and `.env.example`. Enable Email/Password, Google, and Facebook providers if all three sign-in methods will be offered, and register the Vercel production domain in Firebase Auth authorized domains. Firebase is used for identity only; user profiles and application data are stored through the MongoDB API, so Firestore setup is not required. In Firebase Project Settings → Service accounts, generate an Admin SDK credential from this same project and store it only as `FIREBASE_SERVICE_ACCOUNT_JSON` in Render. The Admin credential currently available to the local test environment belongs to a different Firebase project; do not deploy that credential with this configuration. The frontend web config is public configuration; the service account is a private secret.
 
 ### 3. Render services
 
 The root `render.yaml` defines `placepro-api` and `placepro-nlp` web services with their build/start commands and health paths. In Render, create a Blueprint from the repository and supply the prompted secret variables:
 
-- API: `MONGODB_URI`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `NLP_SERVICE_URL`, `NLP_API_KEY`, `CORS_ORIGINS`.
+- API: `MONGODB_URI`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `NLP_SERVICE_URL`, `NLP_API_KEY`, `CORS_ORIGINS`; optionally configure `RESEND_API_KEY` and `NOTIFICATION_EMAIL_FROM` for notification email.
 - NLP: `NLP_API_KEY` (same generated random value as the API).
 
 After the NLP service deploys, set `NLP_SERVICE_URL` on the API to its HTTPS `onrender.com` URL. Set `CORS_ORIGINS` to the exact Vercel production origin (and any required preview origins). The API health path is `/api/health`; NLP health path is `/health`.
@@ -96,6 +100,8 @@ Redeploy after changing Vite environment variables; they are embedded at build t
 
 ## Checks
 
+Detailed route reference and a REST Client smoke-test file are in [`docs/API.md`](docs/API.md) and [`docs/API.http`](docs/API.http).
+
 ```powershell
 npm ci
 npm run build
@@ -105,9 +111,13 @@ cd ..\nlp-service; py -3.13 -m pip install -r requirements.txt; py -3.13 -m pyte
 
 NLP tests use generated, real PDF and DOCX documents. Live deployment verification still requires valid Atlas, Firebase Admin, and Render/Vercel environment configuration.
 
+Run backend provider tests with `npm run test:unit` in `backend`. For a full live integration run, start the Atlas-connected API and NLP service, then run `npm run test:e2e` in `backend`. It creates temporary synthetic Firebase accounts and Mongo records and removes them during cleanup. Do not run it against a production tenant with real users unless you have reviewed the script and environment first.
+
 ## Current deployment limitations
 
-- Resume upload currently parses and stores extracted profile fields in MongoDB; original resume files are not persisted in object storage.
+- Resume upload stores the original PDF/DOCX in MongoDB GridFS, exposes owner/recruiter-authorized downloads, and lets students delete the file and extracted text. Retention scheduling and inline preview are not configured.
 - OCR for scanned PDFs is not configured; the service reports that OCR is required.
-- Some legacy dashboard actions still use Firestore or demo values and are not production-backed by the API yet.
-- Add production Firebase security rules, provider/domain settings, backups, retention policy, and monitoring before onboarding real users.
+- Firebase ID-token verification in production requires `FIREBASE_SERVICE_ACCOUNT_JSON`; local setup can point `FIREBASE_SERVICE_ACCOUNT_FILE` at an ignored credential file. The initial admin/placement-officer role must be assigned out of band to a trusted account; self-registration cannot grant privileged roles.
+- Student/recruiter job and application flows, student profile corrections, eligibility/NLP matching, private resume access/deletion, in-app notifications/interviews, admin account management and database-backed admin analytics, placement drives with server-side search/status/branch filters and pagination, role-targeted announcements, aggregate CSV/PDF reports and admin audit history use the API. Recruiter candidate search, status/eligibility filters, ranking sorts and pagination are server-backed.
+- Eligible candidates are ranked on request with explainable criteria scores and recruiter-configurable weights; ranking snapshots/history are persisted. Resend email delivery is optional and only covers registration, resume processing, application, and interview notifications when configured. Notifications for all other system events are still pending.
+- Configure Firebase provider/domain settings, MongoDB backups, resume retention policy, and monitoring before onboarding real users.

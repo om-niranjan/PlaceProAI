@@ -1,22 +1,33 @@
-import React, { useState, useEffect } from 'react'; // <--- The Fix
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { 
   User, Briefcase, FileCheck, Bell, Search, Layout, 
-  Settings, LogOut, FileUp, Cpu, Calendar, BookOpen, 
-  Star, Loader2, ArrowUpRight 
+  Settings, LogOut, FileUp, Cpu, Calendar,
+  Star, Loader2
 } from 'lucide-react';
 
 // Assets & Firebase
 import logo from '../../assets/logo.png'; 
-import { auth, db } from '../../firebase';
+import { auth } from '../../firebase';
 import { signOut, onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { api } from '../../services/api';
 
 const StudentDashboard = () => {
   const navigate = useNavigate();
   const [activeView, setActiveView] = useState('Overview');
   const [loading, setLoading] = useState(true);
+  const [jobs, setJobs] = useState([]);
+  const [applications, setApplications] = useState([]);
+  const [interviews, setInterviews] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [opportunitySearch, setOpportunitySearch] = useState('');
+  const [dataError, setDataError] = useState('');
+  const [profileDraft, setProfileDraft] = useState({ name: '', phone: '', college: '', department: '', branch: '', semester: '', cgpa: '', backlogs: '', graduationYear: '' });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState('');
 
   const [userProfile, setUserProfile] = useState({
     name: "Student",
@@ -28,38 +39,39 @@ const StudentDashboard = () => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
-        // 1. Capture Google Auth Data
-        const googleName = currentUser.displayName;
-        const googleEmail = currentUser.email;
-        const googlePhoto = currentUser.photoURL;
-
         try {
-          // 2. Fetch Firestore Data
-          const userDoc = await getDoc(doc(db, "users", currentUser.uid));
-          
-          if (userDoc.exists()) {
-            const dbData = userDoc.data();
-            setUserProfile({
-              name: dbData.name || googleName || "Student User",
-              email: dbData.email || googleEmail,
-              photo: googlePhoto, 
-              batch: dbData.batch || "2026 Graduating"
-            });
-          } else {
-            setUserProfile({
-              name: googleName || "Student User",
-              email: googleEmail,
-              photo: googlePhoto,
-              batch: "2026 Graduating"
-            });
-          }
-        } catch (err) {
-          console.error("Firestore fetch failed:", err);
-          // Fallback to Google data if Firestore fails
+          const [profile, availableJobs, myApplications, myNotifications, currentAnnouncements] = await Promise.all([
+            api('/me'), api('/jobs'), api('/applications'), api('/notifications'), api('/announcements'),
+          ]);
           setUserProfile({
-            name: googleName || "Student User",
-            email: googleEmail,
-            photo: googlePhoto
+            name: profile.name || currentUser.displayName || 'Student User',
+            email: profile.email || currentUser.email || '',
+            photo: currentUser.photoURL,
+            batch: profile.profile?.graduationYear ? `${profile.profile.graduationYear} Graduating` : 'Graduation year not set',
+          });
+          const academics = profile.profile?.academics || {};
+          setProfileDraft({
+            name: profile.name || currentUser.displayName || '',
+            phone: profile.profile?.phone || '',
+            college: profile.profile?.college || '',
+            department: profile.profile?.department || '',
+            branch: academics.branch || profile.profile?.branch || '',
+            semester: academics.semester ?? '',
+            cgpa: academics.cgpa ?? '',
+            backlogs: academics.backlogs ?? '',
+            graduationYear: academics.graduationYear ?? profile.profile?.graduationYear ?? '',
+          });
+          setJobs(availableJobs);
+          setApplications(myApplications);
+          setNotifications(myNotifications);
+          setAnnouncements(currentAnnouncements);
+        } catch (err) {
+          console.error("Student dashboard API request failed:", err);
+          setDataError(err.message);
+          setUserProfile({
+            name: currentUser.displayName || 'Student User',
+            email: currentUser.email || '',
+            photo: currentUser.photoURL,
           });
         }
         setLoading(false);
@@ -89,6 +101,31 @@ const handleLogout = async () => {
   // If they click 'Cancel', nothing happens and they stay on the dashboard
 };
 
+  const markNotificationRead = async (notification) => {
+    try { const updated = await api(`/notifications/${notification._id}/read`, { method: 'PATCH', body: {} }); setNotifications(current => current.map(item => item._id === updated._id ? updated : item)); }
+    catch (error) { setDataError(error.message); }
+  };
+
+  const saveStudentProfile = async (event) => {
+    event.preventDefault();
+    setProfileSaving(true);
+    setProfileFeedback('');
+    setDataError('');
+    try {
+      const { name, ...profile } = profileDraft;
+      for (const key of ['semester', 'cgpa', 'backlogs', 'graduationYear']) profile[key] = profile[key] === '' ? null : Number(profile[key]);
+      const result = await api('/me', { method: 'PATCH', body: { name, profile } });
+      const academics = result.profile?.academics || {};
+      setProfileDraft(current => ({ ...current, name: result.name, branch: academics.branch || '', semester: academics.semester ?? '', cgpa: academics.cgpa ?? '', backlogs: academics.backlogs ?? '', graduationYear: academics.graduationYear ?? '' }));
+      setUserProfile(current => ({ ...current, name: result.name, batch: academics.graduationYear ? `${academics.graduationYear} Graduating` : 'Graduation year not set' }));
+      setProfileFeedback('Your profile and academic details were saved.');
+    } catch (error) {
+      setProfileFeedback(error.message);
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="h-screen w-full flex items-center justify-center bg-[#F0EDE5]">
@@ -98,16 +135,11 @@ const handleLogout = async () => {
   }
 
   const stats = [
-    { label: "Applied Jobs", val: "12", icon: Briefcase, color: "text-[#004643]", bg: "bg-[#004643]/10" },
-    { label: "Shortlisted", val: "04", icon: FileCheck, color: "text-[#C87740]", bg: "bg-[#C87740]/10" },
-    { label: "AI Match Rate", val: "88%", icon: Star, color: "text-[#004643]", bg: "bg-[#004643]/10" }
+    { label: "Applied Jobs", val: applications.length, icon: Briefcase, color: "text-[#004643]", bg: "bg-[#004643]/10" },
+    { label: "Shortlisted", val: applications.filter(application => application.status === 'shortlisted').length, icon: FileCheck, color: "text-[#C87740]", bg: "bg-[#C87740]/10" },
+    { label: "AI Match Rate", val: "—", icon: Star, color: "text-[#004643]", bg: "bg-[#004643]/10" }
   ];
-
-  const jobs = [
-    { title: "Full Stack Developer", company: "Google India", match: "98%", logo: "G", date: "2d ago" },
-    { title: "AI Research Intern", company: "NVIDIA", match: "92%", logo: "N", date: "5d ago" },
-    { title: "Systems Engineer", company: "Microsoft", match: "85%", logo: "M", date: "1w ago" }
-  ];
+  const featuredJobs = jobs.filter(job => `${job.title} ${job.company} ${(job.requiredSkills || []).join(' ')}`.toLowerCase().includes(opportunitySearch.toLowerCase())).slice(0, 3);
 
   return (
     <div className="flex flex-col bg-[#F0EDE5] min-h-screen font-sans text-[#004643]">
@@ -151,11 +183,11 @@ const handleLogout = async () => {
             <Link to="/dashboard/student/upload" className="w-full text-left">
               <SidebarLink label="Resume Hub" icon={<FileUp size={20}/>} />
             </Link>
-            <button onClick={() => setActiveView('Schedules')} className="w-full text-left">
-              <SidebarLink label="Schedules" icon={<Calendar size={20}/>} active={activeView === 'Schedules'} />
+            <button onClick={() => setActiveView('Applications')} className="w-full text-left">
+              <SidebarLink label="Applications" icon={<Briefcase size={20}/>} active={activeView === 'Applications'} />
             </button>
-            <button onClick={() => setActiveView('Learning')} className="w-full text-left">
-              <SidebarLink label="Learning" icon={<BookOpen size={20}/>} active={activeView === 'Learning'} />
+            <button onClick={async () => { setActiveView('Schedules'); try { setInterviews(await api('/interviews')); } catch (error) { setDataError(error.message); } }} className="w-full text-left">
+              <SidebarLink label="Schedules" icon={<Calendar size={20}/>} active={activeView === 'Schedules'} />
             </button>
           </nav>
           <div className="mt-auto pt-6 border-t border-[#004643]/5">
@@ -189,12 +221,13 @@ const handleLogout = async () => {
                   <div className="flex gap-3">
                     <div className="relative">
                       <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#004643]/40" size={16} />
-                      <input className="bg-white border border-[#004643]/10 rounded-2xl pl-10 pr-4 py-2.5 text-sm outline-none w-64 shadow-sm" placeholder="Search opportunities..." />
+                      <input value={opportunitySearch} onChange={event => setOpportunitySearch(event.target.value)} className="bg-white border border-[#004643]/10 rounded-2xl pl-10 pr-4 py-2.5 text-sm outline-none w-64 shadow-sm" placeholder="Search opportunities..." aria-label="Search open jobs" />
                     </div>
-                    <button className="bg-white p-2.5 rounded-2xl border border-[#004643]/10 text-[#004643] relative shadow-sm">
+                    <button onClick={() => setShowNotifications(value => !value)} aria-label="Toggle notifications" aria-expanded={showNotifications} className="bg-white p-2.5 rounded-2xl border border-[#004643]/10 text-[#004643] relative shadow-sm">
                       <Bell size={20} />
-                      <span className="absolute top-2 right-2.5 w-2 h-2 bg-[#C87740] rounded-full"></span>
+                      {notifications.some(item => !item.readAt) && <span className="absolute top-2 right-2.5 w-2 h-2 bg-[#C87740] rounded-full"></span>}
                     </button>
+                    {showNotifications && <div className="absolute right-8 top-20 z-50 w-80 max-h-96 overflow-y-auto rounded-2xl border border-gray-100 bg-white p-4 shadow-xl">{notifications.length ? notifications.map(item => <button key={item._id} onClick={() => markNotificationRead(item)} className={`block w-full border-b border-gray-100 py-3 text-left text-xs ${item.readAt ? 'text-gray-500' : 'font-bold text-[#004643]'}`}>{item.message}</button>) : <p className="py-4 text-sm text-gray-500">No notifications yet.</p>}</div>}
                   </div>
                 </header>
 
@@ -209,27 +242,28 @@ const handleLogout = async () => {
                     </div>
                   ))}
                 </div>
+                {dataError && <p role="status" className="mb-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Live dashboard data is unavailable: {dataError}</p>}
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
                   <div className="lg:col-span-2 space-y-8">
                     <section className="bg-white p-8 rounded-[2.5rem] border-2 border-[#004643]/5 shadow-sm">
                       <div className="flex justify-between items-center mb-8">
-                        <h3 className="text-xl font-black uppercase tracking-tighter">AI Recommended Drives</h3>
+                        <h3 className="text-xl font-black uppercase tracking-tighter">Open Opportunities</h3>
                         <Link to="/jobs" className="text-[#C87740] text-[10px] font-black uppercase tracking-widest hover:underline">View All</Link>
                       </div>
                       <div className="space-y-4">
-                        {jobs.map((job, i) => (
+                        {featuredJobs.length ? featuredJobs.map((job, i) => (
                           <div key={i} className="group p-6 border border-[#004643]/5 rounded-3xl hover:border-[#C87740]/40 transition-all flex items-center justify-between">
                             <div className="flex gap-4 items-center">
-                              <div className="w-14 h-14 bg-[#004643] rounded-2xl flex items-center justify-center text-[#F0EDE5] font-black text-xl">{job.logo}</div>
+                              <div className="w-14 h-14 bg-[#004643] rounded-2xl flex items-center justify-center text-[#F0EDE5] font-black text-xl">{job.company?.charAt(0) || 'C'}</div>
                               <div>
                                 <h4 className="font-black text-lg">{job.title}</h4>
-                                <p className="text-[#004643]/50 text-[10px] font-black uppercase tracking-widest">{job.company} • {job.date}</p>
+                                <p className="text-[#004643]/50 text-[10px] font-black uppercase tracking-widest">{job.company} • {job.location || 'Location not specified'}</p>
                               </div>
                             </div>
                             <Link to="/jobs" className="bg-[#004643] text-white px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] hover:bg-[#C87740]">Apply</Link>
                           </div>
-                        ))}
+                        )) : <div className="rounded-2xl bg-[#F0EDE5] p-6 text-sm text-[#004643]/60">No open roles are available right now.</div>}
                       </div>
                     </section>
                   </div>
@@ -237,58 +271,43 @@ const handleLogout = async () => {
                     <section className="bg-[#004643] p-8 rounded-[2.5rem] text-[#F0EDE5] shadow-xl">
                       <Cpu className="text-[#C87740] mb-4" size={32} />
                       <h3 className="text-xl font-black mb-2 uppercase tracking-tight">AI Matching</h3>
-                      <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden mb-4">
-                        <div className="bg-[#C87740] h-full w-[85%]" />
-                      </div>
-                      <p className="text-[10px] font-black uppercase tracking-widest opacity-60 mb-6">Profile strength: 85%</p>
-                      <button onClick={() => setActiveView('Settings')} className="w-full py-4 bg-[#C87740] text-white rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">Optimize Profile</button>
+                      <p className="text-sm opacity-70 mb-6">Resume to job match scores appear after your resume has been parsed and matched against an open role.</p>
+                      <button onClick={() => navigate('/dashboard/student/upload')} className="w-full py-4 bg-[#C87740] text-white rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">Manage Resume</button>
                     </section>
+                    <section className="rounded-[2rem] border border-[#004643]/5 bg-white p-6"><h3 className="font-black uppercase">Placement announcements</h3><div className="mt-4 space-y-3">{announcements.length ? announcements.slice(0,3).map(item=><article key={item._id} className="border-t border-gray-100 pt-3"><h4 className="text-sm font-bold">{item.title}</h4><p className="mt-1 text-xs text-gray-500">{item.message}</p></article>) : <p className="mt-3 text-sm text-gray-500">No placement announcements yet.</p>}</div></section>
                   </div>
                 </div>
               </motion.div>
             )}
 
-            {(activeView === 'Schedules' || activeView === 'Learning') && (
-              <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="h-[60vh] flex flex-col items-center justify-center text-center">
-                <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center shadow-lg border-2 border-[#004643]/5 text-[#004643]/20 mb-8">
-                  {activeView === 'Schedules' ? <Calendar size={48} /> : <BookOpen size={48} />}
-                </div>
-                <h3 className="text-3xl font-black uppercase tracking-tighter mb-4">No {activeView} Yet</h3>
-                <p className="max-w-xs text-[#004643]/60 font-bold uppercase text-[10px] tracking-[0.3em] leading-relaxed mb-8">
-                  Your journey at RecruitX is just beginning. Explore our latest opportunities to populate your feed.
-                </p>
-                <Link 
-                  to="/jobs" 
-                  className="flex items-center gap-3 bg-[#004643] text-white px-10 py-4 rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] shadow-xl hover:shadow-[0_10px_30px_rgba(0,70,67,0.3)] transition-all active:scale-95"
-                >
-                  Explore Job Board <ArrowUpRight size={18} />
-                </Link>
-              </motion.div>
+            {activeView === 'Applications' && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}><h2 className="mb-6 text-3xl font-black uppercase">Application history</h2><div className="grid gap-4">{applications.length ? applications.map(application => <article key={application._id} className="rounded-3xl border border-[#004643]/5 bg-white p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">{application.job?.title || 'Job posting'}</h3><p className="text-xs font-bold uppercase tracking-wider text-gray-500">{application.job?.company || 'Company'}</p></div><span className="rounded-full bg-[#C87740]/10 px-3 py-1 text-xs font-bold capitalize text-[#9a4f1f]">{application.status}</span></div>{application.eligibility?.status && <p className="mt-3 text-sm text-gray-600">Eligibility: {application.eligibility.status.replace('_',' ')}</p>}</article>) : <p className="rounded-2xl bg-white p-8 text-gray-500">You have not applied to a role yet.</p>}</div></motion.div>}
+
+            {activeView === 'Schedules' && (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}><h2 className="mb-6 text-3xl font-black uppercase">Interview schedule</h2><div className="grid gap-4">{interviews.length ? interviews.map(item => <article key={item._id} className="rounded-3xl bg-white p-6"><h3 className="font-black">{item.job?.title || 'Interview'}</h3><p className="mt-1 text-sm text-gray-500">{item.job?.company}</p><time className="mt-3 block text-sm font-bold text-[#C87740]">{new Date(item.interviewAt).toLocaleString()}</time></article>) : <p className="rounded-2xl bg-white p-8 text-gray-500">No interviews have been scheduled yet.</p>}</div></motion.div>
             )}
 
             {activeView === 'Settings' && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="max-w-4xl">
-                <h2 className="text-3xl font-black uppercase mb-8">Personal Records</h2>
-                <div className="bg-white rounded-[3rem] border-2 border-[#004643]/5 p-12 space-y-10 shadow-sm">
-                   <div className="flex items-center gap-6 pb-10 border-b border-[#004643]/5">
-                      <div className="w-24 h-24 rounded-3xl bg-[#004643] overflow-hidden border-4 border-[#F0EDE5] shadow-xl">
-                        {userProfile.photo && <img src={userProfile.photo} className="w-full h-full object-cover" />}
-                      </div>
-                      <div>
-                        <h4 className="text-2xl font-black uppercase tracking-tighter">{userProfile.name}</h4>
-                        <p className="text-[10px] font-black uppercase tracking-widest text-[#004643]/40 mt-1">{userProfile.email}</p>
-                      </div>
-                   </div>
-                   <div className="grid md:grid-cols-2 gap-10">
-                      <div>
-                        <label className="text-[9px] font-black uppercase tracking-[0.3em] text-[#004643]/40 block mb-3">Verification ID</label>
-                        <div className="w-full bg-[#F0EDE5] rounded-2xl px-6 py-4 font-bold text-sm tracking-tight opacity-50">#RECRUITX-{auth.currentUser?.uid.slice(0, 8).toUpperCase()}</div>
-                      </div>
-                      <div>
-                        <label className="text-[9px] font-black uppercase tracking-[0.3em] text-[#004643]/40 block mb-3">Current Status</label>
-                        <div className="w-full bg-[#F0EDE5] rounded-2xl px-6 py-4 font-bold text-sm tracking-tight text-[#004643]">Actively Seeking Roles</div>
-                      </div>
-                   </div>
+                <h2 className="text-3xl font-black uppercase mb-2">Student Profile</h2>
+                <p className="mb-6 text-sm text-gray-500">Academic details are used to explain placement eligibility. You can review and update them at any time.</p>
+                <div className="bg-white rounded-[2rem] border border-[#004643]/5 p-6 shadow-sm sm:p-10">
+                  <div className="mb-8 flex items-center gap-5 border-b border-gray-100 pb-6">
+                    <div className="h-16 w-16 overflow-hidden rounded-2xl bg-[#004643]">{userProfile.photo && <img src={userProfile.photo} alt="Profile" className="h-full w-full object-cover" />}</div>
+                    <div><h3 className="text-xl font-black">{userProfile.name}</h3><p className="text-sm text-gray-500">{userProfile.email}</p></div>
+                  </div>
+                  <form onSubmit={saveStudentProfile} className="grid gap-4 sm:grid-cols-2">
+                    <label className="text-xs font-bold text-gray-600">Full name<input required maxLength="120" value={profileDraft.name} onChange={event => setProfileDraft(current => ({ ...current, name: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">Email<input disabled value={userProfile.email} className="mt-1 w-full rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">Phone<input type="tel" maxLength="80" value={profileDraft.phone} onChange={event => setProfileDraft(current => ({ ...current, phone: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">College / university<input maxLength="160" value={profileDraft.college} onChange={event => setProfileDraft(current => ({ ...current, college: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">Department<input maxLength="80" value={profileDraft.department} onChange={event => setProfileDraft(current => ({ ...current, department: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">Branch<input maxLength="80" value={profileDraft.branch} onChange={event => setProfileDraft(current => ({ ...current, branch: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">Semester<input type="number" min="1" max="20" step="1" value={profileDraft.semester} onChange={event => setProfileDraft(current => ({ ...current, semester: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">CGPA<input type="number" min="0" max="10" step="0.01" value={profileDraft.cgpa} onChange={event => setProfileDraft(current => ({ ...current, cgpa: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">Active backlogs<input type="number" min="0" max="100" step="1" value={profileDraft.backlogs} onChange={event => setProfileDraft(current => ({ ...current, backlogs: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <label className="text-xs font-bold text-gray-600">Graduation year<input type="number" min="2000" max="2100" step="1" value={profileDraft.graduationYear} onChange={event => setProfileDraft(current => ({ ...current, graduationYear: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                    <div className="sm:col-span-2"><button disabled={profileSaving} className="rounded-xl bg-[#004643] px-6 py-3 text-sm font-bold text-white disabled:opacity-50">{profileSaving ? 'Saving…' : 'Save profile'}</button>{profileFeedback && <p role="status" className="mt-3 text-sm text-[#004643]">{profileFeedback}</p>}</div>
+                  </form>
                 </div>
               </motion.div>
             )}

@@ -87,7 +87,7 @@ def health():return {'status':'ok','engine':'skill-normalization+tfidf','ocr':'n
 async def parse(file:UploadFile=File(...),x_api_key:str|None=Header(None)):
  _authorize(x_api_key);data=await file.read()
  if len(data)>5*1024*1024:raise HTTPException(413,'File exceeds 5 MB limit.')
- text=extract_text(data,file.filename or '');return {'profile':parse_resume(text),'textLength':len(text)}
+ text=extract_text(data,file.filename or '');return {'profile':parse_resume(text),'textLength':len(text),'text':text}
 @app.post('/screen')
 async def screen(file:UploadFile=File(...),job:str=Form(...),x_api_key:str|None=Header(None)):
  _authorize(x_api_key);data=await file.read()
@@ -96,6 +96,16 @@ async def screen(file:UploadFile=File(...),job:str=Form(...),x_api_key:str|None=
  except Exception as exc:raise HTTPException(400,'Job criteria must be valid JSON.') from exc
  text=extract_text(data,file.filename or '');profile=parse_resume(text)
  return {'profile':profile,'criteria':process_job(job_data),'match':match_resume(text,profile,job_data)}
+
+@app.post('/match')
+async def match(payload:dict,x_api_key:str|None=Header(None)):
+ _authorize(x_api_key)
+ text=payload.get('text') or ''
+ profile=payload.get('profile') or {}
+ job=payload.get('job') or {}
+ if not text.strip() or not isinstance(profile,dict) or not isinstance(job,dict):
+  raise HTTPException(422,'A parsed resume text, profile and job are required.')
+ return {'criteria':process_job(job),'match':match_resume(text,profile,job)}
 def _authorize(candidate):
  key=os.getenv('NLP_API_KEY')
  if key and candidate!=key:raise HTTPException(401,'Invalid service key.')

@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Search, Filter, MapPin, Briefcase, 
-  Loader2, Sparkles, Star, Globe, Mail, 
-  Link as LinkIcon, X, CheckCircle2, IndianRupee 
+  Loader2, Star, X, CheckCircle2
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { auth } from '../../firebase';
@@ -14,42 +13,58 @@ import { api } from '../../services/api';
 
 const JobListing = () => {
   const [jobs, setJobs] = useState([]);
-  const [filteredJobs, setFilteredJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   
   // Modal & Application State
   const [selectedJob, setSelectedJob] = useState(null);
   const [applying, setApplying] = useState(false);
+  const [eligibility, setEligibility] = useState(null);
+  const [applicationMessage, setApplicationMessage] = useState('');
+  const [matchResult, setMatchResult] = useState(null);
+  const [matching, setMatching] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [locationFilter, setLocationFilter] = useState('');
 
-  useEffect(() => { fetchJobs(); }, []);
-
-  const fetchJobs = async () => {
+  async function fetchJobs() {
     try {
       const jobsData = await api('/jobs');
       setJobs(jobsData);
-      setFilteredJobs(jobsData);
     } catch (error) { console.error(error); alert(`Could not load opportunities: ${error.message}`); } finally { setLoading(false); }
-  };
+  }
 
-  useEffect(() => {
-    const results = jobs.filter(job =>
-      job.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      job.company?.toLowerCase().includes(searchTerm.toLowerCase())
+  useEffect(() => { void Promise.resolve().then(fetchJobs); }, []);
+
+  const filteredJobs = jobs.filter(job =>
+      `${job.title} ${job.company} ${(job.requiredSkills || []).join(' ')}`.toLowerCase().includes(searchTerm.toLowerCase()) &&
+      (!locationFilter || job.location === locationFilter)
     );
-    setFilteredJobs(results);
-  }, [searchTerm, jobs]);
 
   const handleApply = async (jobId) => {
     if (!auth.currentUser) return alert("Please login to apply!");
     setApplying(true);
+    setApplicationMessage('');
     try {
+      const result = await api(`/jobs/${jobId}/eligibility`);
+      setEligibility(result);
+      if (result.status === 'not_eligible') {
+        setApplicationMessage(`Not eligible: ${result.reasons.join(' ')}`);
+        return;
+      }
       await api(`/jobs/${jobId}/applications`, { method: 'POST', body: {} });
-      alert("Application submitted successfully!");
+      setApplicationMessage(result.status === 'pending_verification' ? 'Application submitted. Some eligibility details still need verification.' : 'Application submitted successfully.');
       setSelectedJob(null);
     } catch (error) {
-      alert("Error: " + error.message);
+      setApplicationMessage(error.message);
     } finally { setApplying(false); }
+  };
+
+  const analyzeMatch = async (jobId) => {
+    setMatching(true);
+    setApplicationMessage('');
+    try { setMatchResult(await api(`/jobs/${jobId}/match`)); }
+    catch (error) { setApplicationMessage(error.message); }
+    finally { setMatching(false); }
   };
 
   return (
@@ -85,11 +100,12 @@ const JobListing = () => {
               className="w-full pl-14 pr-6 py-5 bg-gray-50 rounded-[1.5rem] outline-none focus:ring-2 focus:ring-[#004643]/5 font-semibold text-gray-700 transition-all"
             />
           </div>
-          <button className="px-10 py-5 bg-[#004643] text-white rounded-[1.5rem] font-bold flex items-center justify-center gap-3 hover:bg-[#003330] transition-all shadow-lg shadow-[#004643]/20">
+          <button onClick={() => setShowFilters(value => !value)} aria-expanded={showFilters} className="px-10 py-5 bg-[#004643] text-white rounded-[1.5rem] font-bold flex items-center justify-center gap-3 hover:bg-[#003330] transition-all shadow-lg shadow-[#004643]/20">
             <Filter size={20} />
             <span className="uppercase tracking-widest text-xs">Refine</span>
           </button>
         </div>
+        {showFilters && <div className="mt-3 rounded-2xl bg-white p-4 shadow-lg"><label htmlFor="job-location-filter" className="text-xs font-bold uppercase text-gray-500">Location</label><select id="job-location-filter" value={locationFilter} onChange={event => setLocationFilter(event.target.value)} className="mt-2 w-full rounded-xl border border-gray-200 bg-white p-3 text-sm"><option value="">All locations</option>{[...new Set(jobs.map(job => job.location).filter(Boolean))].sort().map(location => <option key={location} value={location}>{location}</option>)}</select></div>}
       </div>
 
       {/* --- GRID CONTENT --- */}
@@ -128,6 +144,12 @@ const JobListing = () => {
                   <DetailBox label="Salary" value={selectedJob.package} />
                 </div>
                 <p className="text-gray-500 text-sm leading-relaxed mb-10">{selectedJob.description}</p>
+                {matchResult && <section className="mb-4 rounded-2xl bg-[#004643]/5 p-4 text-sm"><p className="font-bold">Resume match: {matchResult.match.score}%</p><p className="mt-1">Matched: {matchResult.match.matchedSkills.join(', ') || 'None identified'} · Missing: {matchResult.match.missingRequiredSkills.join(', ') || 'None'}</p><p className="mt-2 text-xs text-gray-600">{matchResult.match.explanation}</p></section>}
+                <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+                  <button onClick={() => analyzeMatch(selectedJob.id)} disabled={matching} className="flex-1 rounded-xl border border-[#004643]/20 py-3 text-xs font-bold uppercase tracking-wider text-[#004643] disabled:opacity-50">{matching ? 'Analyzing…' : 'Analyze resume match'}</button>
+                  {eligibility?.reasons?.length > 0 && <p className="flex-1 text-xs text-gray-600">Eligibility: {eligibility.status.replace('_',' ')} · {eligibility.reasons.join(' ')}</p>}
+                </div>
+                {applicationMessage && <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{applicationMessage}</p>}
                 <button onClick={() => handleApply(selectedJob.id)} disabled={applying} className="w-full py-5 bg-[#C87740] text-white rounded-2xl font-black uppercase tracking-[0.2em] shadow-xl hover:bg-[#b06533] transition-all flex justify-center items-center gap-2">
                   {applying ? <Loader2 className="animate-spin" /> : <><CheckCircle2 size={20}/> Submit Application</>}
                 </button>
@@ -150,18 +172,20 @@ const JobListing = () => {
             <div className="flex flex-col gap-6 items-center md:items-start">
               <span className="font-black uppercase tracking-[0.3em] text-[10px] text-white/30">Sitemap</span>
               <div className="grid grid-cols-2 gap-x-12 gap-y-4">
-                {['Job Board', 'Hackathons', 'Help Desk', 'Upload Resume'].map((item) => (
-                  <Link key={item} to={`/${item.toLowerCase().replace(' ', '')}`} className="text-sm font-black text-[#F0EDE5] hover:text-[#C87740] transition-colors">{item}</Link>
+                {[
+                  { label: 'Job Board', to: '/jobs' },
+                  { label: 'Create Account', to: '/register' },
+                  { label: 'Sign In', to: '/login' },
+                  { label: 'Student Dashboard', to: '/dashboard/student' },
+                ].map(({ label, to }) => (
+                  <Link key={label} to={to} className="text-sm font-black text-[#F0EDE5] hover:text-[#C87740] transition-colors">{label}</Link>
                 ))}
               </div>
             </div>
-            <div className="flex flex-col gap-8 items-center md:items-end">
-              <span className="font-black uppercase tracking-[0.3em] text-[10px] text-white/30">Connect</span>
-              <div className="flex gap-4">
-                {[<Globe size={20} />, <Mail size={20} />, <LinkIcon size={20} />].map((icon, i) => (
-                  <motion.div key={i} whileHover={{ y: -8, backgroundColor: '#C87740' }} className="p-4 bg-white/10 text-[#F0EDE5] rounded-2xl cursor-pointer border border-white/10 backdrop-blur-sm">{icon}</motion.div>
-                ))}
-              </div>
+            <div className="flex flex-col gap-6 items-center md:items-end">
+              <span className="font-black uppercase tracking-[0.3em] text-[10px] text-white/30">Explore</span>
+              <Link to="/jobs" className="text-sm font-black text-[#F0EDE5] hover:text-[#C87740] transition-colors">Browse open roles</Link>
+              <Link to="/register" className="text-sm font-black text-[#F0EDE5] hover:text-[#C87740] transition-colors">Join PlacePro</Link>
             </div>
           </div>
           <div className="mt-20 pt-10 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-6">
@@ -174,7 +198,7 @@ const JobListing = () => {
 };
 
 const JobCard = ({ job, index, onView }) => {
-  // Construct the logo URL using the company website from Firestore
+  // Construct the logo URL from the public company website, when provided.
   const logoUrl = job.companyWebsite 
     ? `https://www.google.com/s2/favicons?domain=${job.companyWebsite}&sz=128` 
     : null;
@@ -208,7 +232,7 @@ const JobCard = ({ job, index, onView }) => {
           </span>
           <div className="flex items-center gap-1 text-amber-500">
             <Star size={12} fill="currentColor" />
-            <span className="text-[10px] font-bold">AI Recommended</span>
+            <span className="text-[10px] font-bold">Open role</span>
           </div>
         </div>
       </div>

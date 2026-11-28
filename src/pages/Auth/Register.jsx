@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import logo from "../../assets/logo.png";
 import { 
   Building2, GraduationCap, Loader2 
@@ -6,23 +6,31 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 
 // Firebase Imports
-import { auth, db, googleProvider } from "../../firebase";
-import { createUserWithEmailAndPassword, signInWithPopup, signInWithRedirect } from "firebase/auth";
-import { doc, setDoc } from 'firebase/firestore';
+import { auth, googleProvider, facebookProvider } from "../../firebase";
+import { createUserWithEmailAndPassword, signInWithPopup, signInWithRedirect, getRedirectResult } from "firebase/auth";
 import { api } from '../../services/api';
+import { firebaseErrorMessage } from '../../services/firebaseErrors';
 
 const Register = () => {
   const navigate = useNavigate();
   const [role, setRole] = useState('student');
   const [loading, setLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
 
-  // Keep the profile used by the existing protected routes, then sync to the API.
-  const saveUserToFirestore = async (user, name, selectedRole) => {
-    const profile={uid:user.uid,name:name||user.displayName||'New User',email:user.email,role:selectedRole,createdAt:new Date()};
-    await setDoc(doc(db,'users',user.uid),profile,{merge:true});
-    try { await api('/users/sync',{method:'POST',body:{name:profile.name,role:selectedRole}}); }
-    catch(error) { console.warn('API profile sync is pending; Firebase profile was saved.',error.message); }
+  const syncUserToApi = async (user, name, selectedRole) => {
+    return api('/users/sync', { method: 'POST', body: { name: name || user.displayName || 'New User', role: selectedRole } });
   };
+
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth).then(async result => {
+      if (!result) return;
+      setLoading(true);
+      await syncUserToApi(result.user, null, role);
+      navigate(`/dashboard/${role}`);
+    }).catch(error => setAuthError(firebaseErrorMessage(error))).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [navigate, role]);
 
   // --- REGISTRATION LOGIC ---
   const handleRegister = async (e) => {
@@ -36,15 +44,14 @@ const Register = () => {
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       
-      // 1. Save data to Firestore
-      await saveUserToFirestore(userCredential.user, fullName, role);
+      await syncUserToApi(userCredential.user, fullName, role);
       
       // 2. Navigate DIRECTLY to the dashboard based on the selected role
       // This saves the user an extra step!
       navigate(`/dashboard/${role}`); 
       
     } catch (error) {
-      alert(error.message);
+      setAuthError(firebaseErrorMessage(error, 'Registration could not be completed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -56,7 +63,7 @@ const Register = () => {
       setLoading(true);
       // If Popup gets stuck, Firebase automatically handles the transition to Redirect if coded
       const result = await signInWithPopup(auth, googleProvider);
-      await saveUserToFirestore(result.user, null, role);
+      await syncUserToApi(result.user, null, role);
       navigate(`/dashboard/${role}`);
     } catch (error) {
       console.error("Signup Error:", error);
@@ -64,8 +71,23 @@ const Register = () => {
       if (error.code === 'auth/popup-blocked' || error.code === 'auth/cancelled-popup-request') {
         await signInWithRedirect(auth, googleProvider);
       } else {
-        alert("Google Sign-up failed. Please try again.");
+        setAuthError(firebaseErrorMessage(error, 'Google sign-up failed. Please try again.'));
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFacebookSignUp = async () => {
+    setLoading(true);
+    setAuthError('');
+    try {
+      const result = await signInWithPopup(auth, facebookProvider);
+      await syncUserToApi(result.user, null, role);
+      navigate(`/dashboard/${role}`);
+    } catch (error) {
+      if (error.code === 'auth/popup-blocked' || error.code === 'auth/cancelled-popup-request') await signInWithRedirect(auth, facebookProvider);
+      else setAuthError(firebaseErrorMessage(error, 'Facebook sign-up failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -128,6 +150,7 @@ const Register = () => {
           </div>
 
           <form onSubmit={handleRegister} className="grid md:grid-cols-2 gap-8 pt-6 border-t border-[#004643]/5">
+            {authError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 md:col-span-2">{authError}</p>}
             <div className="md:col-span-2">
               <label className="text-[10px] font-black uppercase tracking-widest text-[#004643]/40 block mb-3">Full Name</label>
               <input name="fullName" type="text" required placeholder="Enter your full name" className="w-full bg-[#F0EDE5] border border-[#004643]/10 rounded-2xl px-6 py-4 font-bold outline-none focus:border-[#C87740]" />
@@ -158,7 +181,7 @@ const Register = () => {
                 <img src="https://authjs.dev/img/providers/google.svg" alt="Google" className="h-4 w-4" />
                 Google
               </button>
-              <button type="button" className="flex items-center gap-3 px-8 py-3 bg-white border border-[#004643]/10 rounded-full text-[10px] font-black text-[#004643] uppercase shadow-sm hover:shadow-lg transition-all active:scale-95 opacity-50 cursor-not-allowed">
+              <button onClick={handleFacebookSignUp} type="button" disabled={loading} className="flex items-center gap-3 px-8 py-3 bg-white border border-[#004643]/10 rounded-full text-[10px] font-black text-[#004643] uppercase shadow-sm hover:shadow-lg transition-all active:scale-95 disabled:opacity-50">
                 <img src="https://authjs.dev/img/providers/facebook.svg" alt="Facebook" className="h-4 w-4" />
                 Facebook
               </button>
