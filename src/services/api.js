@@ -36,9 +36,9 @@ async function performApiRequest(path, { method = 'GET', body, formData = false 
     });
   } catch (error) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') {
-      throw new Error('The platform API did not respond within 15 seconds. Check that the Node API is running and VITE_API_URL points to its /api endpoint.');
+      throw new Error('The platform API did not respond within 15 seconds. Check that the Node API is running and VITE_API_URL points to its /api endpoint.', { cause: error });
     }
-    throw new Error('Could not reach the platform API. Check the API deployment and VITE_API_URL, then try again.');
+    throw new Error('Could not reach the platform API. Check the API deployment and VITE_API_URL, then try again.', { cause: error });
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

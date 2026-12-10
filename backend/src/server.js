@@ -20,6 +20,7 @@ const firebaseProjectId=process.env.FIREBASE_PROJECT_ID||'placeproai-9fb24';
 if(process.env.NODE_ENV==='production'&&!process.env.FIREBASE_SERVICE_ACCOUNT_JSON&&!process.env.FIREBASE_SERVICE_ACCOUNT_FILE)throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is required in production');
 if(process.env.NODE_ENV==='production'&&!process.env.NLP_API_KEY)throw new Error('NLP_API_KEY is required in production');
 const serviceAccount=process.env.FIREBASE_SERVICE_ACCOUNT_JSON?JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON):process.env.FIREBASE_SERVICE_ACCOUNT_FILE?JSON.parse(readFileSync(resolve(process.env.FIREBASE_SERVICE_ACCOUNT_FILE),'utf8')):null;
+if(serviceAccount?.project_id&&serviceAccount.project_id!==firebaseProjectId)throw new Error(`Firebase Admin credential belongs to "${serviceAccount.project_id}", but FIREBASE_PROJECT_ID is "${firebaseProjectId}". Use an Admin SDK credential from the configured Firebase project.`);
 if(serviceAccount)initializeApp({credential:cert(serviceAccount),projectId:firebaseProjectId});else initializeApp({projectId:firebaseProjectId});
 const app=express();
 app.set('trust proxy',1);
@@ -31,6 +32,6 @@ app.use('/api',rateLimit({windowMs:60000,limit:100}));
 app.use('/api',api);
 app.use((e,q,r,next)=>{void next;console.error('API request failed',{status:e.status||500,path:q.path,message:e.message});return r.status(e.status||500).json({error:e.status?e.message:'Internal server error'});});
 if(!process.env.MONGODB_URI)throw new Error('MONGODB_URI is required');
-await mongoose.connect(process.env.MONGODB_URI);
+try{await mongoose.connect(process.env.MONGODB_URI,{serverSelectionTimeoutMS:15000});}catch(error){const causes=error.reason?.servers?[...error.reason.servers.values()].map(server=>server.error?.cause?.code||server.error?.code).filter(Boolean):[];console.error('MongoDB connection failed. Verify Atlas Network Access, cluster availability, database user credentials, and MONGODB_URI.',{error:error.name,codes:[...new Set(causes)]});process.exit(1)}
 await Promise.all([User.init(),Job.init(),Application.init(),Resume.init(),PlacementDrive.init(),Announcement.init(),AuditLog.init(),CandidateScore.init()]);
 app.listen(process.env.PORT||4000,()=>console.log(`PlacePro API ready on database ${mongoose.connection.name}`));
