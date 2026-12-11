@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import logo from '../../assets/logo.png'; 
 import { 
@@ -26,6 +26,26 @@ const AdminDashboard = () => {
   const [analytics, setAnalytics] = useState(null);
   const [health, setHealth] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [dataError, setDataError] = useState('');
+  const [userActionError, setUserActionError] = useState('');
+
+  const fetchUsers = useCallback(async () => {
+    const userList = await api('/admin/users');
+    setUsers(userList.map(user => ({ ...user, id: user._id })));
+  }, []);
+
+  const loadAdminData = useCallback(async () => {
+    setDataError('');
+    try {
+      const [, data] = await Promise.all([fetchUsers(), api('/admin/analytics')]);
+      setAnalytics(data);
+      setSummary({ ...data.summary, jobs: data.summary.openJobs, applications: data.summary.totalApplications });
+    } catch (error) {
+      setDataError(error.message || 'Admin data could not be loaded. Verify this account has the admin role.');
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchUsers]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -35,18 +55,13 @@ const AdminDashboard = () => {
           email: currentUser.email,
           photo: currentUser.photoURL
         });
-        Promise.all([fetchUsers(), api('/admin/analytics')]).then(([, data]) => { setAnalytics(data); setSummary({ ...data.summary, jobs: data.summary.openJobs, applications: data.summary.totalApplications }); }).catch((error) => console.error('Admin data unavailable:', error.message)).finally(() => setLoading(false));
+        void loadAdminData();
       } else {
         navigate('/login');
       }
     });
     return () => unsubscribe();
-  }, [navigate]);
-
-  async function fetchUsers() {
-    const userList = await api('/admin/users');
-    setUsers(userList.map(user => ({ ...user, id: user._id })));
-  }
+  }, [loadAdminData, navigate]);
 
   async function refreshHealth() {
     try { setHealth(await api('/admin/health')); }
@@ -60,8 +75,9 @@ const AdminDashboard = () => {
 
   const deleteUser = async (id) => {
     if (window.confirm("Deactivate this user account?")) {
-      await api(`/admin/users/${id}`, { method: 'PATCH', body: { active: false } });
-      fetchUsers();
+      setUserActionError('');
+      try { await api(`/admin/users/${id}`, { method: 'PATCH', body: { active: false } }); await fetchUsers(); }
+      catch (error) { setUserActionError(error.message); }
     }
   };
 
@@ -110,7 +126,7 @@ const AdminDashboard = () => {
         </div>
       </nav>
 
-      <div className="flex flex-1">
+      <div className="flex flex-1 flex-col lg:flex-row">
         {/* --- SIDEBAR --- */}
         <aside className="w-64 bg-white border-r border-gray-200 hidden lg:flex flex-col p-6">
           <nav className="space-y-2 flex-1">
@@ -131,8 +147,14 @@ const AdminDashboard = () => {
           </div>
         </aside>
 
+        <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto border-b border-gray-200 bg-white p-3 lg:hidden">
+          {['Overview', 'Users', 'Health', 'Audit', 'Settings'].map(view => <button key={view} onClick={() => { setActiveView(view); if (view === 'Health') void refreshHealth(); if (view === 'Audit') void refreshAudit(); }} className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold ${activeView === view ? 'bg-[#004643] text-white' : 'bg-[#F0EDE5] text-[#004643]'}`}>{view}</button>)}
+        </nav>
+
         {/* --- MAIN CONTENT --- */}
         <main className="flex-1 p-8 overflow-y-auto">
+          {dataError && <div role="alert" className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{dataError}</span><button onClick={() => { setLoading(true); void loadAdminData(); }} className="rounded-lg bg-red-800 px-3 py-2 font-bold text-white">Retry admin data</button></div>}
+          {userActionError && <div role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{userActionError}</div>}
           <AnimatePresence mode="wait">
             
             {/* --- OVERVIEW --- */}
@@ -181,12 +203,13 @@ const AdminDashboard = () => {
                           </td>
                           <td className="p-5 text-right flex justify-end gap-2">
                             {u.role !== 'admin' && (
-                              <button onClick={() => promoteUser(u.id)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg"><ShieldAlert size={18} /></button>
+                              <button aria-label={`Promote ${u.email} to admin`} title="Promote to admin" onClick={() => promoteUser(u.id)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg"><ShieldAlert size={18} /></button>
                             )}
-                            <button onClick={() => deleteUser(u.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg"><Trash2 size={18} /></button>
+                            <button aria-label={`Deactivate ${u.email}`} title={u.email === userProfile.email ? 'You cannot deactivate your own account' : 'Deactivate account'} disabled={u.email === userProfile.email} onClick={() => deleteUser(u.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg disabled:cursor-not-allowed disabled:opacity-40"><Trash2 size={18} /></button>
                           </td>
                         </tr>
                       ))}
+                      {!users.length && <tr><td colSpan="3" className="p-8 text-center text-sm text-gray-500">{dataError ? 'User list unavailable. Use Retry admin data above.' : 'No accounts have been registered yet.'}</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -215,7 +238,7 @@ const AdminDashboard = () => {
                   <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm">
                     <Database className="text-[#004643] mb-4" size={32} />
                     <h3 className="text-lg font-bold mb-4">Storage configuration</h3>
-                    <p className="text-sm text-gray-500">Resume object storage is not configured. The API currently stores extracted text and profile fields in MongoDB.</p>
+                    <p className="text-sm text-gray-500">Resume files are stored in MongoDB GridFS, with parsed profile fields stored on the student account.</p>
                   </div>
                 </div>
               </motion.div>

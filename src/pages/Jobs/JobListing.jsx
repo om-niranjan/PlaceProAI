@@ -14,6 +14,7 @@ import { api } from '../../services/api';
 const JobListing = () => {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState("");
   
   // Modal & Application State
@@ -27,10 +28,15 @@ const JobListing = () => {
   const [locationFilter, setLocationFilter] = useState('');
 
   async function fetchJobs() {
+    setLoading(true);
+    setLoadError('');
     try {
       const jobsData = await api('/jobs');
       setJobs(jobsData);
-    } catch (error) { console.error(error); alert(`Could not load opportunities: ${error.message}`); } finally { setLoading(false); }
+    } catch (error) {
+      console.error(error);
+      setLoadError(error.message || 'Could not load opportunities.');
+    } finally { setLoading(false); }
   }
 
   useEffect(() => { void Promise.resolve().then(fetchJobs); }, []);
@@ -115,6 +121,24 @@ const JobListing = () => {
             <Loader2 className="animate-spin text-[#C87740] mb-6" size={50} />
             <p className="font-bold text-[#004643]/30 uppercase text-xs tracking-[0.3em]">Gathering Opportunities</p>
           </div>
+        ) : loadError ? (
+          <div role="alert" className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-800">
+            <p>{loadError}</p>
+            <button onClick={fetchJobs} className="mt-4 rounded-xl bg-[#004643] px-5 py-2.5 font-bold text-white">Retry</button>
+          </div>
+        ) : filteredJobs.length === 0 ? (
+          <div className="mx-auto max-w-2xl rounded-3xl border border-[#004643]/10 bg-white p-10 text-center shadow-sm">
+            <Briefcase className="mx-auto mb-4 text-[#C87740]" size={38} />
+            <h2 className="text-xl font-black text-[#004643]">{jobs.length ? 'No roles match these filters' : 'No open opportunities yet'}</h2>
+            <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-gray-600">
+              {jobs.length ? 'Try a different search term or clear the location filter.' : 'Recruiters have not published any open roles yet. Check back after new postings are added.'}
+            </p>
+            {jobs.length ? (
+              <button onClick={() => { setSearchTerm(''); setLocationFilter(''); }} className="mt-5 rounded-xl bg-[#004643] px-5 py-3 text-sm font-bold text-white">Clear filters</button>
+            ) : (
+              <Link to="/login" className="mt-5 inline-flex rounded-xl bg-[#004643] px-5 py-3 text-sm font-bold text-white">Recruiter sign in</Link>
+            )}
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filteredJobs.map((job, index) => (
@@ -146,11 +170,11 @@ const JobListing = () => {
                 <p className="text-gray-500 text-sm leading-relaxed mb-10">{selectedJob.description}</p>
                 {matchResult && <section className="mb-4 rounded-2xl bg-[#004643]/5 p-4 text-sm"><p className="font-bold">Resume match: {matchResult.match.score}%</p><p className="mt-1">Matched: {matchResult.match.matchedSkills.join(', ') || 'None identified'} · Missing: {matchResult.match.missingRequiredSkills.join(', ') || 'None'}</p><p className="mt-2 text-xs text-gray-600">{matchResult.match.explanation}</p></section>}
                 <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-                  <button onClick={() => analyzeMatch(selectedJob.id)} disabled={matching} className="flex-1 rounded-xl border border-[#004643]/20 py-3 text-xs font-bold uppercase tracking-wider text-[#004643] disabled:opacity-50">{matching ? 'Analyzing…' : 'Analyze resume match'}</button>
+                  <button onClick={() => analyzeMatch(selectedJob._id || selectedJob.id)} disabled={matching} className="flex-1 rounded-xl border border-[#004643]/20 py-3 text-xs font-bold uppercase tracking-wider text-[#004643] disabled:opacity-50">{matching ? 'Analyzing…' : 'Analyze resume match'}</button>
                   {eligibility?.reasons?.length > 0 && <p className="flex-1 text-xs text-gray-600">Eligibility: {eligibility.status.replace('_',' ')} · {eligibility.reasons.join(' ')}</p>}
                 </div>
                 {applicationMessage && <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{applicationMessage}</p>}
-                <button onClick={() => handleApply(selectedJob.id)} disabled={applying} className="w-full py-5 bg-[#C87740] text-white rounded-2xl font-black uppercase tracking-[0.2em] shadow-xl hover:bg-[#b06533] transition-all flex justify-center items-center gap-2">
+                <button onClick={() => handleApply(selectedJob._id || selectedJob.id)} disabled={applying} className="w-full py-5 bg-[#C87740] text-white rounded-2xl font-black uppercase tracking-[0.2em] shadow-xl hover:bg-[#b06533] transition-all flex justify-center items-center gap-2">
                   {applying ? <Loader2 className="animate-spin" /> : <><CheckCircle2 size={20}/> Submit Application</>}
                 </button>
               </div>

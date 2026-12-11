@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
 import { api } from './services/api';
@@ -62,7 +62,12 @@ const ProtectedRoute = ({ children, allowedRole }) => {
   // If logged in but role doesn't match, send to home (prevents students from seeing admin/recruiter)
   if (allowedRole && role !== allowedRole) {
     console.warn(`Access denied. Expected: ${allowedRole}, but User is: ${role}`);
-    return <Navigate to="/" />;
+    const assignedRole = role?.replaceAll('_', ' ') || 'unassigned';
+    return <main role="alert" className="min-h-screen bg-[#F0EDE5] px-6 py-20 text-center text-[#004643]">
+      <h1 className="text-2xl font-bold">This dashboard needs a different account role</h1>
+      <p className="mx-auto mt-3 max-w-xl">This account is assigned the <strong>{assignedRole}</strong> role. The {allowedRole.replaceAll('_', ' ')} dashboard requires an account with that role. Ask an existing administrator to update your access, or use the secure first-admin setup command documented in the project README.</p>
+      <Link className="mt-6 inline-block rounded-xl bg-[#004643] px-5 py-3 font-bold text-white" to={role === 'recruiter' ? '/dashboard/recruiter' : role === 'placement_officer' ? '/dashboard/placement_officer' : '/dashboard/student'}>Open my dashboard</Link>
+    </main>;
   }
 
   return children;

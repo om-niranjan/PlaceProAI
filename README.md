@@ -34,6 +34,19 @@ Health checks: frontend `http://localhost:5173`, API `http://localhost:4000/api/
 
 The API can load a local ignored Firebase Admin key file with `FIREBASE_SERVICE_ACCOUNT_FILE=../<service-account-file>.json`; production should use the Render secret `FIREBASE_SERVICE_ACCOUNT_JSON`.
 
+### First administrator setup
+
+Privileged roles cannot be selected during public registration. To initialize the first administrator, run the following once from PowerShell in the backend directory after `backend/.env` contains the trusted Firebase Admin credential, `FIREBASE_PROJECT_ID`, and the intended MongoDB URI:
+
+```powershell
+cd backend
+$env:ADMIN_EMAIL = "the-trusted-admin-email"
+npm run bootstrap:admin
+Remove-Item Env:ADMIN_EMAIL
+```
+
+The command resolves that email through Firebase Authentication and creates or promotes its MongoDB account only when no active administrator already exists. Later role changes must be made by an existing administrator in the dashboard. Sign out and back in after provisioning so the dashboard reloads the assigned role.
+
 ## Environment variables
 
 ### Frontend (`.env`)
@@ -117,7 +130,7 @@ Run backend provider tests with `npm run test:unit` in `backend`. For a full liv
 
 - Resume upload stores the original PDF/DOCX in MongoDB GridFS, exposes owner/recruiter-authorized downloads, and lets students delete the file and extracted text. Retention scheduling and inline preview are not configured.
 - OCR for scanned PDFs is not configured; the service reports that OCR is required.
-- Firebase ID-token verification in production requires `FIREBASE_SERVICE_ACCOUNT_JSON`; local setup can point `FIREBASE_SERVICE_ACCOUNT_FILE` at an ignored credential file. The initial admin/placement-officer role must be assigned out of band to a trusted account; self-registration cannot grant privileged roles.
+- Firebase ID-token verification in production requires `FIREBASE_SERVICE_ACCOUNT_JSON`; local setup can point `FIREBASE_SERVICE_ACCOUNT_FILE` at an ignored credential file. The first admin must be provisioned once with the secure `bootstrap:admin` command; self-registration cannot grant privileged roles.
 - Student/recruiter job and application flows, student profile corrections, eligibility/NLP matching, private resume access/deletion, in-app notifications/interviews, admin account management and database-backed admin analytics, placement drives with server-side search/status/branch filters and pagination, role-targeted announcements, aggregate CSV/PDF reports and admin audit history use the API. Recruiter candidate search, status/eligibility filters, ranking sorts and pagination are server-backed.
 - Eligible candidates are ranked on request with explainable criteria scores and recruiter-configurable weights; ranking snapshots/history are persisted. Resend email delivery is optional and only covers registration, resume processing, application, and interview notifications when configured. Notifications for all other system events are still pending.
 - Configure Firebase provider/domain settings, MongoDB backups, resume retention policy, and monitoring before onboarding real users.
