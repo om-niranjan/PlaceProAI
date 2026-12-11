@@ -25,6 +25,10 @@ export function api(path, options = {}) {
 async function performApiRequest(path, { method = 'GET', body, formData = false } = {}) {
   if (!base) throw new Error('The production API URL is not configured. Set VITE_API_URL to the deployed Node API ending in /api.');
   const token = await auth.currentUser?.getIdToken();
+  // Render's free Node/NLP services may both need to wake after idle. Give
+  // resume parsing time for both cold starts while keeping ordinary API calls
+  // bounded to a shorter window.
+  const timeoutMs = path === '/resumes/parse' ? 180000 : 60000;
   let response;
   try {
     response = await fetch(`${base}${path}`, {
@@ -34,11 +38,12 @@ async function performApiRequest(path, { method = 'GET', body, formData = false 
         ...(body && !formData ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? (formData ? body : JSON.stringify(body)) : undefined,
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') {
-      throw new Error('The platform API did not respond within 15 seconds. Check that the Node API is running and VITE_API_URL points to its /api endpoint.', { cause: error });
+      const seconds = Math.round(timeoutMs / 1000);
+      throw new Error(`The platform API did not respond within ${seconds} seconds. Render services can take longer to wake after being idle; retry once, then check the API deployment and VITE_API_URL.`, { cause: error });
     }
     throw new Error('Could not reach the platform API. Check the API deployment and VITE_API_URL, then try again.', { cause: error });
   }

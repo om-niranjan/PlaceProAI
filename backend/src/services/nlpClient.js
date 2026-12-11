@@ -14,7 +14,9 @@ export async function callNlp(path, options = {}) {
     response = await fetch(`${baseUrl}${path}`, {
       ...options,
       headers: { ...serviceHeaders(), ...options.headers },
-      signal: options.signal || AbortSignal.timeout(30000),
+      // Allow the NLP service to wake from Render's free-tier idle state and
+      // process the uploaded document after the Node API has also cold-started.
+      signal: options.signal || AbortSignal.timeout(150000),
     });
   } catch (error) {
     const reason = error.name === 'TimeoutError'
