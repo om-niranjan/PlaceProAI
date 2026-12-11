@@ -1,6 +1,8 @@
 import { auth } from '../firebase';
 const configuredBase = import.meta.env.VITE_API_URL;
-const base = (configuredBase || (import.meta.env.DEV ? 'http://localhost:4000/api' : '')).replace(/\/$/, '');
+// In local Vite development, use the same-origin proxy configured in vite.config.js.
+// This avoids requiring a separately running Node service or permissive production CORS.
+const base = (configuredBase || (import.meta.env.DEV ? '/api' : '')).replace(/\/$/, '');
 const pendingRequests = new Map();
 
 export function api(path, options = {}) {
