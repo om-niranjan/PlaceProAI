@@ -140,6 +140,9 @@ const handleLogout = async () => {
     { label: "AI Match Rate", val: "—", icon: Star, color: "text-[#004643]", bg: "bg-[#004643]/10" }
   ];
   const featuredJobs = jobs.filter(job => `${job.title} ${job.company} ${(job.requiredSkills || []).join(' ')}`.toLowerCase().includes(opportunitySearch.toLowerCase())).slice(0, 3);
+  const savedProfile = profileDraft;
+  const profileCompletionFields = [savedProfile.name, savedProfile.phone, savedProfile.college, savedProfile.department, savedProfile.branch, savedProfile.cgpa, savedProfile.graduationYear];
+  const profileCompletion = Math.round(profileCompletionFields.filter(value => value !== '' && value !== null && value !== undefined).length / profileCompletionFields.length * 100);
 
   return (
     <div className="flex flex-col bg-[#F0EDE5] min-h-screen font-sans text-[#004643]">
@@ -243,6 +246,15 @@ const handleLogout = async () => {
                   ))}
                 </div>
                 {dataError && <p role="status" className="mb-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Live dashboard data is unavailable: {dataError}</p>}
+
+                <section className="mb-8 rounded-[2rem] border border-[#004643]/5 bg-white p-6 shadow-sm sm:p-8">
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-black">Saved profile details</h3><p className="mt-1 text-sm text-gray-500">These details are loaded from your account and update after you save your profile.</p></div><button onClick={() => setActiveView('Settings')} className="rounded-xl border border-[#004643]/15 px-4 py-2 text-xs font-bold">Edit profile</button></div>
+                  <div className="mb-5 h-2 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-[#C87740] transition-all" style={{ width: `${profileCompletion}%` }} /></div>
+                  <p className="mb-4 text-xs font-bold text-gray-500">Profile details added: {profileCompletion}%</p>
+                  <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {[['Full name', savedProfile.name], ['Phone', savedProfile.phone], ['College', savedProfile.college], ['Department', savedProfile.department], ['Branch', savedProfile.branch], ['CGPA', savedProfile.cgpa], ['Backlogs', savedProfile.backlogs], ['Graduation year', savedProfile.graduationYear]].map(([label, value]) => <div key={label}><dt className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{label}</dt><dd className="mt-1 text-sm font-semibold text-[#004643]">{value === '' || value === null || value === undefined ? 'Not added' : value}</dd></div>)}
+                  </dl>
+                </section>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
                   <div className="lg:col-span-2 space-y-8">

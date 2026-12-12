@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Search, Filter, MapPin, Briefcase, 
@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { auth } from '../../firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import Navbar from '../../components/Layout/Navbar';
 import logo from '../../assets/logo.png'; 
 
@@ -26,6 +27,9 @@ const JobListing = () => {
   const [matching, setMatching] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [locationFilter, setLocationFilter] = useState('');
+  const [currentUser, setCurrentUser] = useState(null);
+  const [matchByJobId, setMatchByJobId] = useState(null);
+  const [matchNotice, setMatchNotice] = useState('');
 
   async function fetchJobs() {
     setLoading(true);
@@ -41,10 +45,36 @@ const JobListing = () => {
 
   useEffect(() => { void Promise.resolve().then(fetchJobs); }, []);
 
-  const filteredJobs = jobs.filter(job =>
+  useEffect(() => onAuthStateChanged(auth, user => {
+    setCurrentUser(user);
+    if (!user) { setMatchByJobId(null); setMatchNotice(''); }
+  }), []);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentUser || !jobs.length) return () => { active = false; };
+    api('/me').then(profile => {
+      if (profile.role !== 'student') return { matches: [], skipped: true };
+      return api('/jobs/matches');
+    }).then(result => {
+      if (!active) return;
+      if (result.skipped) { setMatchByJobId({}); setMatchNotice(''); return; }
+      setMatchByJobId(Object.fromEntries((result.matches || []).map(item => [item.jobId, item])));
+      setMatchNotice('');
+    }).catch(error => {
+      if (!active) return;
+      setMatchByJobId({});
+      setMatchNotice(error.status === 422 ? 'Upload a resume to see ATS match scores and the roles best aligned to your profile.' : `Resume matches are unavailable: ${error.message}`);
+    });
+    return () => { active = false; };
+  }, [currentUser, jobs]);
+
+  const matchesLoading = Boolean(currentUser && jobs.length && matchByJobId === null);
+
+  const filteredJobs = useMemo(() => jobs.filter(job =>
       `${job.title} ${job.company} ${(job.requiredSkills || []).join(' ')}`.toLowerCase().includes(searchTerm.toLowerCase()) &&
       (!locationFilter || job.location === locationFilter)
-    );
+    ).sort((a, b) => (matchByJobId[b._id]?.match?.score ?? -1) - (matchByJobId[a._id]?.match?.score ?? -1)), [jobs, searchTerm, locationFilter, matchByJobId]);
 
   const handleApply = async (jobId) => {
     if (!auth.currentUser) return alert("Please login to apply!");
@@ -140,11 +170,15 @@ const JobListing = () => {
             )}
           </div>
         ) : (
+          <>
+          {matchNotice && <p role="status" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{matchNotice}</p>}
+          {currentUser && matchesLoading && <p role="status" className="mb-6 rounded-2xl bg-white p-4 text-sm text-gray-600">Calculating resume matches for open roles…</p>}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filteredJobs.map((job, index) => (
-              <JobCard key={job._id} job={{...job,id:job._id,companyName:job.company,package:job.salary}} index={index} onView={() => setSelectedJob(job)} />
+              <JobCard key={job._id} job={{...job,id:job._id,companyName:job.company,package:job.salary}} index={index} match={matchByJobId[job._id]?.match} topAlignment={index === 0 && Boolean(matchByJobId[job._id]?.match)} onView={() => { setSelectedJob(job); setMatchResult(matchByJobId[job._id]?.match ? { match: matchByJobId[job._id].match } : null); setEligibility(null); setApplicationMessage(''); }} />
             ))}
           </div>
+          </>
         )}
       </div>
 
@@ -168,7 +202,7 @@ const JobListing = () => {
                   <DetailBox label="Salary" value={selectedJob.package} />
                 </div>
                 <p className="text-gray-500 text-sm leading-relaxed mb-10">{selectedJob.description}</p>
-                {matchResult && <section className="mb-4 rounded-2xl bg-[#004643]/5 p-4 text-sm"><p className="font-bold">Resume match: {matchResult.match.score}%</p><p className="mt-1">Matched: {matchResult.match.matchedSkills.join(', ') || 'None identified'} · Missing: {matchResult.match.missingRequiredSkills.join(', ') || 'None'}</p><p className="mt-2 text-xs text-gray-600">{matchResult.match.explanation}</p></section>}
+                {matchResult && <section className="mb-4 rounded-2xl bg-[#004643]/5 p-4 text-sm"><p className="font-bold">ATS resume match: {matchResult.match.score}%</p><p className="mt-1">Matched: {matchResult.match.matchedSkills.join(', ') || 'None identified'} · Missing: {matchResult.match.missingRequiredSkills.join(', ') || 'None'}</p><p className="mt-2 text-xs text-gray-600">{matchResult.match.explanation}</p><p className="mt-2 text-xs font-semibold text-gray-600">Resume match is decision support; job eligibility is checked separately.</p></section>}
                 <div className="mb-4 flex flex-col gap-2 sm:flex-row">
                   <button onClick={() => analyzeMatch(selectedJob._id || selectedJob.id)} disabled={matching} className="flex-1 rounded-xl border border-[#004643]/20 py-3 text-xs font-bold uppercase tracking-wider text-[#004643] disabled:opacity-50">{matching ? 'Analyzing…' : 'Analyze resume match'}</button>
                   {eligibility?.reasons?.length > 0 && <p className="flex-1 text-xs text-gray-600">Eligibility: {eligibility.status.replace('_',' ')} · {eligibility.reasons.join(' ')}</p>}
@@ -221,7 +255,7 @@ const JobListing = () => {
   );
 };
 
-const JobCard = ({ job, index, onView }) => {
+const JobCard = ({ job, index, onView, match, topAlignment }) => {
   // Construct the logo URL from the public company website, when provided.
   const logoUrl = job.companyWebsite 
     ? `https://www.google.com/s2/favicons?domain=${job.companyWebsite}&sz=128` 
@@ -263,6 +297,8 @@ const JobCard = ({ job, index, onView }) => {
 
       <h3 className="text-2xl font-black text-[#004643] leading-tight mb-2">{job.title}</h3>
       <p className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-6">{job.companyName}</p>
+
+      {match && <div className="mb-5 rounded-2xl border border-[#004643]/10 bg-[#004643]/5 p-3"><div className="flex items-center justify-between gap-2"><span className="text-xs font-bold text-[#004643]">ATS resume match</span><strong className="text-lg text-[#C87740]">{match.score}%</strong></div>{topAlignment && <p className="mt-1 text-[10px] font-black uppercase tracking-wider text-[#004643]">Best aligned role for your resume</p>}<p className="mt-1 text-[11px] text-gray-600">Matched {match.matchedSkills?.length||0} required skills · {match.missingRequiredSkills?.length||0} missing</p></div>}
 
       <div className="flex flex-wrap gap-4 mb-8">
         <div className="flex items-center gap-2 text-gray-500 font-semibold text-xs bg-gray-50 px-3 py-2 rounded-xl">

@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import logo from '../../assets/logo.png'; 
 import { 
-  Users, Building2, FileCheck,
+  Users, Building2, FileCheck, Briefcase, Plus,
   Layout, Settings, LogOut,
   Cpu, Loader2, User, Trash2, ShieldAlert, Globe, Database, History
 } from 'lucide-react';
@@ -20,6 +20,12 @@ const AdminDashboard = () => {
   const [activeView, setActiveView] = useState('Overview');
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [jobSaving, setJobSaving] = useState(false);
+  const [jobFeedback, setJobFeedback] = useState('');
+  const [jobError, setJobError] = useState('');
+  const [jobForm, setJobForm] = useState({ title: '', company: '', location: '', salary: '', description: '', requiredSkills: '', preferredSkills: '', minCgpa: '', branches: '', graduationYears: '', maxBacklogs: '', minExperience: '', certifications: '' });
   const [userProfile, setUserProfile] = useState({ name: "Admin", email: "", photo: null });
 
   const [summary, setSummary] = useState({ jobs: 0, applications: 0 });
@@ -34,18 +40,50 @@ const AdminDashboard = () => {
     setUsers(userList.map(user => ({ ...user, id: user._id })));
   }, []);
 
+  const fetchJobs = useCallback(async () => {
+    setJobsLoading(true);
+    try { setJobs(await api('/jobs/mine')); }
+    catch (error) { setJobError(error.message || 'Jobs could not be loaded.'); }
+    finally { setJobsLoading(false); }
+  }, []);
+
   const loadAdminData = useCallback(async () => {
     setDataError('');
     try {
-      const [, data] = await Promise.all([fetchUsers(), api('/admin/analytics')]);
+      const [, data, allJobs] = await Promise.all([fetchUsers(), api('/admin/analytics'), api('/jobs/mine')]);
       setAnalytics(data);
       setSummary({ ...data.summary, jobs: data.summary.openJobs, applications: data.summary.totalApplications });
+      setJobs(allJobs);
     } catch (error) {
       setDataError(error.message || 'Admin data could not be loaded. Verify this account has the admin role.');
     } finally {
       setLoading(false);
     }
   }, [fetchUsers]);
+
+  const createJob = async (event) => {
+    event.preventDefault(); setJobSaving(true); setJobError(''); setJobFeedback('');
+    const list = value => value.split(',').map(item => item.trim()).filter(Boolean);
+    const numeric = value => value === '' ? undefined : Number(value);
+    try {
+      await api('/jobs', { method: 'POST', body: {
+        title: jobForm.title.trim(), company: jobForm.company.trim(), location: jobForm.location.trim(), salary: jobForm.salary.trim(), description: jobForm.description.trim(),
+        requiredSkills: list(jobForm.requiredSkills), preferredSkills: list(jobForm.preferredSkills), branches: list(jobForm.branches), graduationYears: list(jobForm.graduationYears).map(Number), certifications: list(jobForm.certifications),
+        minCgpa: numeric(jobForm.minCgpa), maxBacklogs: numeric(jobForm.maxBacklogs), minExperience: numeric(jobForm.minExperience), status: 'open',
+      }});
+      setJobForm({ title: '', company: '', location: '', salary: '', description: '', requiredSkills: '', preferredSkills: '', minCgpa: '', branches: '', graduationYears: '', maxBacklogs: '', minExperience: '', certifications: '' });
+      setJobFeedback('Job published. It is now available on the student job board.');
+      await fetchJobs();
+      const refreshed = await api('/admin/analytics'); setAnalytics(refreshed); setSummary({ ...refreshed.summary, jobs: refreshed.summary.openJobs, applications: refreshed.summary.totalApplications });
+    } catch (error) { setJobError(error.message || 'Job could not be published.'); }
+    finally { setJobSaving(false); }
+  };
+
+  const toggleJob = async (job) => {
+    setJobError(''); setJobFeedback('');
+    try { await api(`/jobs/${job._id}`, { method: 'PATCH', body: { status: job.status === 'open' ? 'closed' : 'open' } }); setJobFeedback(`${job.title} is now ${job.status === 'open' ? 'closed' : 'open'}.`); await fetchJobs(); }
+    catch (error) { setJobError(error.message || 'Job status could not be updated.'); }
+  };
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -132,6 +170,7 @@ const AdminDashboard = () => {
           <nav className="space-y-2 flex-1">
             <SidebarBtn label="Overview" icon={<Layout size={20}/>} active={activeView === 'Overview'} onClick={() => setActiveView('Overview')} />
             <SidebarBtn label="User Management" icon={<Users size={20}/>} active={activeView === 'Users'} onClick={() => setActiveView('Users')} />
+            <SidebarBtn label="Job Management" icon={<Briefcase size={20}/>} active={activeView === 'Jobs'} onClick={() => { setActiveView('Jobs'); void fetchJobs(); }} />
             <SidebarBtn label="System Health" icon={<Cpu size={20}/>} active={activeView === 'Health'} onClick={() => { setActiveView('Health'); refreshHealth(); }} />
             <SidebarBtn label="Audit History" icon={<History size={20}/>} active={activeView === 'Audit'} onClick={() => { setActiveView('Audit'); refreshAudit(); }} />
           </nav>
@@ -148,7 +187,7 @@ const AdminDashboard = () => {
         </aside>
 
         <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto border-b border-gray-200 bg-white p-3 lg:hidden">
-          {['Overview', 'Users', 'Health', 'Audit', 'Settings'].map(view => <button key={view} onClick={() => { setActiveView(view); if (view === 'Health') void refreshHealth(); if (view === 'Audit') void refreshAudit(); }} className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold ${activeView === view ? 'bg-[#004643] text-white' : 'bg-[#F0EDE5] text-[#004643]'}`}>{view}</button>)}
+          {['Overview', 'Users', 'Jobs', 'Health', 'Audit', 'Settings'].map(view => <button key={view} onClick={() => { setActiveView(view); if (view === 'Jobs') void fetchJobs(); if (view === 'Health') void refreshHealth(); if (view === 'Audit') void refreshAudit(); }} className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold ${activeView === view ? 'bg-[#004643] text-white' : 'bg-[#F0EDE5] text-[#004643]'}`}>{view}</button>)}
         </nav>
 
         {/* --- MAIN CONTENT --- */}
@@ -173,6 +212,22 @@ const AdminDashboard = () => {
                   </div>
                   {analytics?.monthlyApplications ? <Suspense fallback={<div className="flex h-[300px] items-center justify-center text-sm text-gray-500">Loading activity chart…</div>}><AdminApplicationsChart analytics={analytics}/></Suspense> : <div className="flex h-[300px] items-center justify-center text-sm text-gray-500">No analytics data is available.</div>}
                 </div>
+              </motion.div>
+            )}
+
+            {activeView === 'Jobs' && (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-bold">Job Management</h2><p className="mt-1 text-sm text-gray-500">Create verified postings that appear on the student job board.</p></div><a href="/jobs" target="_blank" rel="noreferrer" className="rounded-xl bg-[#004643] px-4 py-2.5 text-sm font-bold text-white">View available jobs</a></div>
+                {jobError && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{jobError}</p>}{jobFeedback && <p role="status" className="mb-4 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">{jobFeedback}</p>}
+                <form onSubmit={createJob} className="mb-8 grid gap-4 rounded-3xl border border-gray-100 bg-white p-6 shadow-sm md:grid-cols-2">
+                  <h3 className="text-lg font-bold md:col-span-2">Publish a job</h3>
+                  {[['Job title','title'],['Company','company'],['Location','location'],['Salary / package','salary']].map(([label,key])=><label key={key} className="text-xs font-bold text-gray-600">{label}<input required={['title','company'].includes(key)} maxLength={160} value={jobForm[key]} onChange={event=>setJobForm(current=>({...current,[key]:event.target.value}))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>)}
+                  <label className="text-xs font-bold text-gray-600 md:col-span-2">Description<textarea required minLength={20} maxLength={12000} rows={4} value={jobForm.description} onChange={event=>setJobForm(current=>({...current,description:event.target.value}))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>
+                  {[['Required skills (comma separated)','requiredSkills'],['Preferred skills (comma separated)','preferredSkills'],['Eligible branches (comma separated)','branches'],['Graduation years (comma separated)','graduationYears'],['Required certifications (comma separated)','certifications']].map(([label,key])=><label key={key} className="text-xs font-bold text-gray-600">{label}<input value={jobForm[key]} onChange={event=>setJobForm(current=>({...current,[key]:event.target.value}))} placeholder={key==='graduationYears'?'2026, 2027':''} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>)}
+                  {[['Minimum CGPA','minCgpa','0','10','0.1'],['Maximum active backlogs','maxBacklogs','0','100','1'],['Minimum experience (years)','minExperience','0','50','0.5']].map(([label,key,min,max,step])=><label key={key} className="text-xs font-bold text-gray-600">{label}<input type="number" min={min} max={max} step={step} value={jobForm[key]} onChange={event=>setJobForm(current=>({...current,[key]:event.target.value}))} className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-sm font-normal" /></label>)}
+                  <div className="flex items-end"><button disabled={jobSaving} className="inline-flex items-center gap-2 rounded-xl bg-[#C87740] px-5 py-3 text-sm font-bold text-white disabled:opacity-50"><Plus size={17}/>{jobSaving?'Publishing…':'Publish job'}</button></div>
+                </form>
+                <section className="overflow-hidden rounded-3xl border border-gray-100 bg-white"><div className="flex items-center justify-between p-5"><h3 className="font-bold">Posted opportunities <span className="ml-2 text-xs text-gray-400">{jobs.length}</span></h3><button onClick={()=>void fetchJobs()} className="rounded-lg border px-3 py-2 text-xs font-bold">Refresh</button></div><div className="divide-y divide-gray-100">{jobsLoading?<p className="p-8 text-center text-sm text-gray-500">Loading jobs…</p>:jobs.length?jobs.map(job=><article key={job._id} className="flex flex-wrap items-center justify-between gap-4 p-5"><div><h4 className="font-bold">{job.title}</h4><p className="mt-1 text-sm text-gray-500">{job.company} · {job.location||'Location not specified'} · {job.requiredSkills?.length||0} required skills</p></div><div className="flex items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${job.status==='open'?'bg-green-50 text-green-700':'bg-gray-100 text-gray-600'}`}>{job.status}</span><button onClick={()=>void toggleJob(job)} className="rounded-lg border px-3 py-2 text-xs font-bold">{job.status==='open'?'Close posting':'Reopen posting'}</button></div></article>):<p className="p-8 text-center text-sm text-gray-500">No postings yet. Publish a real opportunity above and it will appear on the job board.</p>}</div></section>
               </motion.div>
             )}
 
