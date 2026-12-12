@@ -74,7 +74,7 @@ const JobListing = () => {
   const filteredJobs = useMemo(() => jobs.filter(job =>
       `${job.title} ${job.company} ${(job.requiredSkills || []).join(' ')}`.toLowerCase().includes(searchTerm.toLowerCase()) &&
       (!locationFilter || job.location === locationFilter)
-    ).sort((a, b) => (matchByJobId[b._id]?.match?.score ?? -1) - (matchByJobId[a._id]?.match?.score ?? -1)), [jobs, searchTerm, locationFilter, matchByJobId]);
+    ).sort((a, b) => (matchByJobId?.[b._id]?.match?.score ?? -1) - (matchByJobId?.[a._id]?.match?.score ?? -1)), [jobs, searchTerm, locationFilter, matchByJobId]);
 
   const handleApply = async (jobId) => {
     if (!auth.currentUser) return alert("Please login to apply!");
@@ -175,7 +175,7 @@ const JobListing = () => {
           {currentUser && matchesLoading && <p role="status" className="mb-6 rounded-2xl bg-white p-4 text-sm text-gray-600">Calculating resume matches for open roles…</p>}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filteredJobs.map((job, index) => (
-              <JobCard key={job._id} job={{...job,id:job._id,companyName:job.company,package:job.salary}} index={index} match={matchByJobId[job._id]?.match} topAlignment={index === 0 && Boolean(matchByJobId[job._id]?.match)} onView={() => { setSelectedJob(job); setMatchResult(matchByJobId[job._id]?.match ? { match: matchByJobId[job._id].match } : null); setEligibility(null); setApplicationMessage(''); }} />
+              <JobCard key={job._id} job={{...job,id:job._id,companyName:job.company,package:job.salary}} index={index} match={matchByJobId?.[job._id]?.match} topAlignment={index === 0 && Boolean(matchByJobId?.[job._id]?.match)} onView={() => { setSelectedJob(job); setMatchResult(matchByJobId?.[job._id]?.match ? { match: matchByJobId[job._id].match } : null); setEligibility(null); setApplicationMessage(''); }} />
             ))}
           </div>
           </>
